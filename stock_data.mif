@@ -1,0 +1,14 @@
+DEPTH = 64;
+WIDTH = 8;
+ADDRESS_RADIX = DEC;
+DATA_RADIX = DEC;
+
+CONTENT
+BEGIN
+0 : 120;
+1 : 122;
+2 : 119;
+3 : 125;
+% Add addresses 4 through 62 here %
+63 : 150;
+END;
