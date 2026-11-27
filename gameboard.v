@@ -26,10 +26,12 @@ module gameboard(
         end
     end
 
-    // Safe zig-zag price between 20 and 55 so it stays inside the VGA box
-    // and goes both UP and DOWN so the bot buys and sells!
-    wire [16:0] price = current_day_out[2] ? (17'd55 - (current_day_out[1:0] * 17'd8)) 
-                                           : (17'd23 + (current_day_out[1:0] * 17'd8));
+    (* ram_init_file = "stock_data.mif" *) reg [16:0] stock_rom [0:63];
+    reg [16:0] price;
+
+    always @(posedge CLOCK_50) begin
+        price <= stock_rom[current_day_out];
+    end
     assign price_out = price;
 
     reg buy_btn, sell_btn, old_buy, old_sell;
