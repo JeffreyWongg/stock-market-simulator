@@ -4,86 +4,71 @@ module gameboard(
     input [3:0] KEY,
     output reg [9:0] LEDR,
     
-    // NEW OUTPUTS: Exposes internal game data to the VGA modules
     output [16:0] price_out,
-    output [16:0] playerCash_out
+    output [16:0] playerCash_out,
+    output reg [5:0] current_day_out
 );
 
     wire resetn = KEY[0];
-    wire [16:0] price = {11'd0, SW[9:4]};
+    wire [9:0] trade_quantity = SW[9:0]; // All 10 switches determine amount of shares
     
-    // Assigning the internal wires to the new output ports
-    assign price_out = price;
-
-    wire [16:0] playerCash, playerShares;
-    wire [16:0] botCash, botShares;
-    
-    assign playerCash_out = playerCash;
-    
-    wire game_over; 
-    wire [1:0] winner; 
-
-    reg buy1, buy2, oldBuy;
-    reg sell1, sell2, oldSell;
-    reg end1, end2;
-    reg buy, sell;
-
+    // 5-Second Clock Divider (50MHz * 5 = 250,000,000 ticks)
+    reg [27:0] delay_counter;
     always @(posedge CLOCK_50) begin
-        if(!resetn) begin
-            buy1<=0; 
-            buy2<=0; 
-            oldBuy<=0;
-            sell1<=0; 
-            sell2<=0; 
-            oldSell<=0;
-            end1<=0; 
-            end2<=0;
-        end 
-        else 
-        begin
-            buy1<=SW[1]; 
-            buy2<=buy1; 
-            oldBuy<=buy2;
-            
-            sell1<=SW[2]; 
-            sell2<=sell1; 
-            oldSell<=sell2;
-            
-            end1<=SW[3]; 
-            end2<=end1;
+        if (!resetn) begin
+            delay_counter <= 0;
+            current_day_out <= 0;
+        end else if (delay_counter == 28'd250_000_000) begin
+            delay_counter <= 0;
+            if (current_day_out < 63) current_day_out <= current_day_out + 1;
+        end else begin
+            delay_counter <= delay_counter + 1;
         end
     end
 
-    always @(*) 
-    begin
-        buy=0; 
-        sell=0;
-        
-        if(buy2 && !oldBuy) buy=1;
-        if(sell2 && !oldSell) sell=1;
+    // Temporary fake price so the graph draws (Replace later with ROM read)
+    wire [16:0] price = 100 + (current_day_out * 5); 
+    assign price_out = price;
+
+    // KEY Edge Detection for Buy (KEY1) and Sell (KEY2)
+    reg buy_btn, sell_btn, old_buy, old_sell;
+    reg buy_trigger, sell_trigger;
+    
+    always @(posedge CLOCK_50) begin
+        if (!resetn) begin
+            buy_btn <= 0; old_buy <= 0; buy_trigger <= 0;
+            sell_btn <= 0; old_sell <= 0; sell_trigger <= 0;
+        end else begin
+            buy_btn <= ~KEY[1]; old_buy <= buy_btn;
+            buy_trigger <= (buy_btn && !old_buy);
+            
+            sell_btn <= ~KEY[2]; old_sell <= sell_btn;
+            sell_trigger <= (sell_btn && !old_sell);
+        end
     end
 
-    //connects the game logic to the board
-    game g1(
-        .clock(CLOCK_50), .resetn(resetn), .end_game(end2),
-        .player_buy(buy), .player_sell(sell), .price(price),
+    wire [16:0] playerCash, playerShares, botCash, botShares;
+    assign playerCash_out = playerCash;
+    wire game_over;
+    wire [1:0] winner;
+
+    game core_game (
+        .clock(CLOCK_50), .resetn(resetn), .end_game(current_day_out == 63),
+        .player_buy(buy_trigger), .player_sell(sell_trigger),
+        .player_quantity(trade_quantity), .price(price),
         .playerCash(playerCash), .playerShares(playerShares),
         .botCash(botCash), .botShares(botShares),
         .game_over(game_over), .winner(winner)
     );
 
-    //displays the game results using leds
     always @(*) begin
-        LEDR=0;
-
-        if(game_over) LEDR[0]=1; //turns on when the game ends
-
-        if(winner==1) LEDR[1]=1; //player wins
-        else if(winner==2) LEDR[2]=1; //bot wins 
-        else if(winner==3) LEDR[3]=1; //game is a tie
+        LEDR = 0;
+        if(game_over) LEDR[0] = 1; 
+        if(winner==1) LEDR[1] = 1; 
+        else if(winner==2) LEDR[2] = 1; 
+        else if(winner==3) LEDR[3] = 1; 
         
-        LEDR[6:4]=playerShares[2:0]; //displays players shares in binary using 3 LEDs
-        LEDR[9:7]=botShares[2:0]; //displays bots shares in binary using 3 LEDs
+        LEDR[6:4] = playerShares[2:0]; 
+        LEDR[9:7] = botShares[2:0]; 
     end
-
 endmodule
