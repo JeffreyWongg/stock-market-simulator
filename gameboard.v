@@ -6,12 +6,16 @@ module gameboard(
     
     output [16:0] price_out,
     output [16:0] playerCash_out,
+    output [16:0] playerShares_out,
+    output [16:0] botCash_out,
+    output [16:0] botShares_out,
     output reg [5:0] current_day_out
 );
 
     wire resetn = KEY[0];
     wire [9:0] trade_quantity = SW[9:0];
     
+    // 5-Second Clock Divider (250,000,000 ticks at 50MHz)
     reg [27:0] delay_counter;
     always @(posedge CLOCK_50) begin
         if (!resetn) begin
@@ -26,6 +30,7 @@ module gameboard(
         end
     end
 
+    // Loads 64 days of stock prices directly from stock_data.mif
     (* ram_init_file = "stock_data.mif" *) reg [16:0] stock_rom [0:63];
     reg [16:0] price;
 
@@ -34,6 +39,7 @@ module gameboard(
     end
     assign price_out = price;
 
+    // Button Edge Detection (KEY1 = Buy, KEY2 = Sell)
     reg buy_btn, sell_btn, old_buy, old_sell;
     reg buy_trigger, sell_trigger;
     
@@ -51,7 +57,11 @@ module gameboard(
     end
 
     wire [16:0] playerCash, playerShares, botCash, botShares;
-    assign playerCash_out = playerCash;
+    assign playerCash_out   = playerCash;
+    assign playerShares_out = playerShares;
+    assign botCash_out      = botCash;
+    assign botShares_out    = botShares;
+
     wire game_over;
     wire [1:0] winner;
 

@@ -11,7 +11,8 @@ module stock_market_top (
     wire resetn = KEY[0];
     
     wire [16:0] current_price;
-    wire [16:0] current_cash;
+    wire [16:0] player_cash, player_shares;
+    wire [16:0] bot_cash, bot_shares;
     wire [5:0] current_day;
 
     gameboard main_gameboard (
@@ -20,20 +21,86 @@ module stock_market_top (
         .KEY(KEY),
         .LEDR(LEDR),
         .price_out(current_price),
-        .playerCash_out(current_cash),
+        .playerCash_out(player_cash),
+        .playerShares_out(player_shares),
+        .botCash_out(bot_cash),
+        .botShares_out(bot_shares),
         .current_day_out(current_day)
     );
 
-    reg [16:0] last_cash;
+    // =========================================================
+    // ROUND-ROBIN STAT MULTIPLEXER (Draws all 5 numbers cleanly)
+    // =========================================================
+    // Cycles every 65,536 clocks (~1.3ms) so text_plotter has plenty
+    // of time to finish drawing 5 digits (~400 clocks), while leaving
+    // 99% of clock cycles open for the live graph!
+    reg [15:0] stat_timer;
+    reg [2:0] stat_index;
     reg trigger_text;
+    reg [16:0] active_stat_value;
+    reg [7:0] active_start_x;
+    reg [6:0] active_start_y;
+
     always @(posedge CLOCK_50) begin
         if (!resetn) begin
-            last_cash <= 17'd0;
-            trigger_text <= 1'b1;
+            stat_timer <= 16'd0;
+            stat_index <= 3'd0;
+            trigger_text <= 1'b0;
         end else begin
-            last_cash <= current_cash;
-            trigger_text <= (current_cash != last_cash); 
+            stat_timer <= stat_timer + 1'b1;
+            
+            // Advance to the next stat at timer == 0
+            if (stat_timer == 16'd0) begin
+                if (stat_index == 3'd4)
+                    stat_index <= 3'd0;
+                else
+                    stat_index <= stat_index + 1'b1;
+            end
+
+            // Pulse trigger_text after active_stat_value & coordinates settle
+            // Avoid pulsing on the exact cycle current_day changes so graph_plot isn't blocked
+            if (stat_timer == 16'd10)
+                trigger_text <= 1'b1;
+            else
+                trigger_text <= 1'b0;
         end
+    end
+
+    // Screen coordinates for each of the 5 numbers:
+    // (Adjust start_x and start_y to line up with your ui_layout.mif boxes)
+    always @(*) begin
+        case (stat_index)
+            3'd0: begin // 1. Player Cash (Top-Left Box)
+                active_stat_value = player_cash;
+                active_start_x    = 8'd5;
+                active_start_y    = 7'd20;
+            end
+            3'd1: begin // 2. Player Shares (Below Player Cash)
+                active_stat_value = player_shares;
+                active_start_x    = 8'd5;
+                active_start_y    = 7'd35;
+            end
+            3'd2: begin // 3. Bot Cash (Middle-Left Box)
+                active_stat_value = bot_cash;
+                active_start_x    = 8'd5;
+                active_start_y    = 7'd65;
+            end
+            3'd3: begin // 4. Bot Shares (Below Bot Cash)
+                active_stat_value = bot_shares;
+                active_start_x    = 8'd5;
+                active_start_y    = 7'd80;
+            end
+            3'd4: begin // 5. Current Stock Price (Bottom-Left or Header)
+                active_stat_value = current_price;
+                active_start_x    = 8'd5;
+                active_start_y    = 7'd105;
+            end
+            default: begin
+                active_stat_value = player_cash;
+                active_start_x    = 8'd5;
+                active_start_y    = 7'd20;
+            end
+        endcase
     end
 
     wire [7:0] graph_x, text_x, final_vga_x;
@@ -55,9 +122,9 @@ module stock_market_top (
     vga_text_plotter text_engine (
         .clk(CLOCK_50),
         .resetn(resetn),
-        .display_value(current_cash), 
-        .start_x(8'd5),    
-        .start_y(7'd30),
+        .display_value(active_stat_value), 
+        .start_x(active_start_x),    
+        .start_y(active_start_y),
         .trigger_draw(trigger_text), 
         .text_x(text_x),
         .text_y(text_y),
