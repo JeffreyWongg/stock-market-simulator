@@ -9,36 +9,12 @@ module stock_market_top (
 );
 
     wire resetn = KEY[0];
-    wire [16:0] price = {11'd0, SW[9:4]}; 
     
-    wire [16:0] playerCash, playerShares;
-    wire [16:0] botCash, botShares;
-    wire game_over;
-    wire [1:0] winner;
+    // Wires to catch the newly exposed outputs from gameboard
+    wire [16:0] current_price;
+    wire [16:0] current_cash;
 
-    reg buy1, buy2, oldBuy;
-    reg sell1, sell2, oldSell;
-    reg end1, end2;
-    reg buy, sell;
-
-    always @(posedge CLOCK_50) begin
-        if(!resetn) begin
-            buy1<=0; buy2<=0; oldBuy<=0;
-            sell1<=0; sell2<=0; oldSell<=0;
-            end1<=0; end2<=0;
-        end else begin
-            buy1<=SW[1]; buy2<=buy1; oldBuy<=buy2;
-            sell1<=SW[2]; sell2<=sell1; oldSell<=sell2;
-            end1<=SW[3]; end2<=end1;
-        end
-    end
-
-    always @(*) begin
-        buy=0; sell=0;
-        if(buy2 && !oldBuy) buy = 1;
-        if(sell2 && !oldSell) sell = 1;
-    end
-
+    // Day counter for the graph (using KEY[3] to manually advance for testing)
     reg [5:0] current_day;
     reg last_key3;
     always @(posedge CLOCK_50) begin
@@ -52,28 +28,17 @@ module stock_market_top (
         end
     end
 
-    game core_game (
-        .clock(CLOCK_50),
-        .resetn(resetn),
-        .end_game(end2),
-        .player_buy(buy),
-        .player_sell(sell),
-        .price(price),
-        .playerCash(playerCash),
-        .playerShares(playerShares),
-        .botCash(botCash),
-        .botShares(botShares),
-        .game_over(game_over),
-        .winner(winner)
+    // 1. DEV'S GAMEBOARD (Now officially instantiated!)
+    gameboard main_gameboard (
+        .CLOCK_50(CLOCK_50),
+        .SW(SW),
+        .KEY(KEY),
+        .LEDR(LEDR),
+        .price_out(current_price),
+        .playerCash_out(current_cash)
     );
 
-    assign LEDR[0] = game_over;
-    assign LEDR[1] = (winner == 1);
-    assign LEDR[2] = (winner == 2);
-    assign LEDR[3] = (winner == 3);
-    assign LEDR[6:4] = playerShares[2:0];
-    assign LEDR[9:7] = botShares[2:0];
-
+    // 2. JEFFREY'S VGA PIPELINE
     wire [7:0] graph_x, text_x, final_vga_x;
     wire [6:0] graph_y, text_y, final_vga_y;
     wire [2:0] graph_color, text_color, final_vga_color;
@@ -83,7 +48,7 @@ module stock_market_top (
         .clk(CLOCK_50),
         .resetn(resetn),
         .current_day(current_day),
-        .current_price(price[7:0]), 
+        .current_price(current_price[7:0]), 
         .vga_x(graph_x),
         .vga_y(graph_y),
         .vga_color(graph_color),
@@ -93,7 +58,7 @@ module stock_market_top (
     vga_text_plotter text_engine (
         .clk(CLOCK_50),
         .resetn(resetn),
-        .display_value(playerCash), 
+        .display_value(current_cash), 
         .start_x(8'd5),    
         .start_y(7'd30),
         .trigger_draw(1'b1), 
@@ -112,6 +77,7 @@ module stock_market_top (
         .vga_x(final_vga_x), .vga_y(final_vga_y), .vga_color(final_vga_color), .vga_plot(final_vga_plot)
     );
 
+    // 3. VGA ADAPTER
     vga_adapter VGA (
         .resetn(resetn),
         .clock(CLOCK_50),
