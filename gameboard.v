@@ -10,27 +10,28 @@ module gameboard(
 );
 
     wire resetn = KEY[0];
-    wire [9:0] trade_quantity = SW[9:0]; // All 10 switches determine amount of shares
+    wire [9:0] trade_quantity = SW[9:0];
     
-    // 5-Second Clock Divider (50MHz * 5 = 250,000,000 ticks)
     reg [27:0] delay_counter;
     always @(posedge CLOCK_50) begin
         if (!resetn) begin
             delay_counter <= 0;
             current_day_out <= 0;
-        end else if (delay_counter == 28'd250_000_000) begin
+        end else if (delay_counter >= 28'd250_000_000) begin
             delay_counter <= 0;
-            if (current_day_out < 63) current_day_out <= current_day_out + 1;
+            if (current_day_out < 6'd63) 
+                current_day_out <= current_day_out + 1'b1;
         end else begin
-            delay_counter <= delay_counter + 1;
+            delay_counter <= delay_counter + 1'b1;
         end
     end
 
-    // Temporary fake price so the graph draws (Replace later with ROM read)
-    wire [16:0] price = 100 + (current_day_out * 5); 
+    // Safe zig-zag price between 20 and 55 so it stays inside the VGA box
+    // and goes both UP and DOWN so the bot buys and sells!
+    wire [16:0] price = current_day_out[2] ? (17'd55 - (current_day_out[1:0] * 17'd8)) 
+                                           : (17'd23 + (current_day_out[1:0] * 17'd8));
     assign price_out = price;
 
-    // KEY Edge Detection for Buy (KEY1) and Sell (KEY2)
     reg buy_btn, sell_btn, old_buy, old_sell;
     reg buy_trigger, sell_trigger;
     
@@ -53,7 +54,7 @@ module gameboard(
     wire [1:0] winner;
 
     game core_game (
-        .clock(CLOCK_50), .resetn(resetn), .end_game(current_day_out == 63),
+        .clock(CLOCK_50), .resetn(resetn), .end_game(current_day_out == 6'd63),
         .player_buy(buy_trigger), .player_sell(sell_trigger),
         .player_quantity(trade_quantity), .price(price),
         .playerCash(playerCash), .playerShares(playerShares),
@@ -62,11 +63,11 @@ module gameboard(
     );
 
     always @(*) begin
-        LEDR = 0;
-        if(game_over) LEDR[0] = 1; 
-        if(winner==1) LEDR[1] = 1; 
-        else if(winner==2) LEDR[2] = 1; 
-        else if(winner==3) LEDR[3] = 1; 
+        LEDR = 10'd0;
+        if(game_over) LEDR[0] = 1'b1; 
+        if(winner==1) LEDR[1] = 1'b1; 
+        else if(winner==2) LEDR[2] = 1'b1; 
+        else if(winner==3) LEDR[3] = 1'b1; 
         
         LEDR[6:4] = playerShares[2:0]; 
         LEDR[9:7] = botShares[2:0]; 

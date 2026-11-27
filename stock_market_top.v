@@ -10,35 +10,32 @@ module stock_market_top (
 
     wire resetn = KEY[0];
     
-    // Wires to catch the newly exposed outputs from gameboard
     wire [16:0] current_price;
     wire [16:0] current_cash;
+    wire [5:0] current_day;
 
-    // Day counter for the graph (using KEY[3] to manually advance for testing)
-    reg [5:0] current_day;
-    reg last_key3;
-    always @(posedge CLOCK_50) begin
-        if (!resetn) begin
-            current_day <= 0;
-            last_key3 <= 1;
-        end else begin
-            last_key3 <= KEY[3];
-            if (last_key3 && !KEY[3]) 
-                current_day <= current_day + 1;
-        end
-    end
-
-    // 1. DEV'S GAMEBOARD (Now officially instantiated!)
     gameboard main_gameboard (
         .CLOCK_50(CLOCK_50),
         .SW(SW),
         .KEY(KEY),
         .LEDR(LEDR),
         .price_out(current_price),
-        .playerCash_out(current_cash)
+        .playerCash_out(current_cash),
+        .current_day_out(current_day)
     );
 
-    // 2. JEFFREY'S VGA PIPELINE
+    reg [16:0] last_cash;
+    reg trigger_text;
+    always @(posedge CLOCK_50) begin
+        if (!resetn) begin
+            last_cash <= 17'd0;
+            trigger_text <= 1'b1;
+        end else begin
+            last_cash <= current_cash;
+            trigger_text <= (current_cash != last_cash); 
+        end
+    end
+
     wire [7:0] graph_x, text_x, final_vga_x;
     wire [6:0] graph_y, text_y, final_vga_y;
     wire [2:0] graph_color, text_color, final_vga_color;
@@ -61,7 +58,7 @@ module stock_market_top (
         .display_value(current_cash), 
         .start_x(8'd5),    
         .start_y(7'd30),
-        .trigger_draw(1'b1), 
+        .trigger_draw(trigger_text), 
         .text_x(text_x),
         .text_y(text_y),
         .text_color(text_color),
@@ -77,7 +74,6 @@ module stock_market_top (
         .vga_x(final_vga_x), .vga_y(final_vga_y), .vga_color(final_vga_color), .vga_plot(final_vga_plot)
     );
 
-    // 3. VGA ADAPTER
     vga_adapter VGA (
         .resetn(resetn),
         .clock(CLOCK_50),
