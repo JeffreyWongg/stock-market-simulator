@@ -41,8 +41,6 @@ module vga_top ( // top-level module actually talks to the board
 
     // defparam is paramter overriding
     defparam VGA.RESOLUTION = "160x120"; // force to be 160 x 120
-    defparam VGA.MONOCHROME = "FALSE"; // 
-    defparam VGA.BITS_PER_COLOUR_CHANNEL = 1;
-    defparam VGA.BACKGROUND_IMAGE = "black.mif";
+    defparam VGA.BACKGROUND_IMAGE = "ui_layout.mif";
 
 endmodule
