@@ -81,17 +81,15 @@ module stock_market_top (
     vga_adapter VGA (
         .resetn(resetn),
         .clock(CLOCK_50),
-        .colour(final_vga_color),
+        .color(final_vga_color),
         .x(final_vga_x),
         .y(final_vga_y),
-        .plot(final_vga_plot),
+        .write(final_vga_plot),
         .VGA_R(VGA_R), .VGA_G(VGA_G), .VGA_B(VGA_B),
-        .VGA_HS(VGA_HS), .VGA_VS(VGA_VS), .VGA_BLANK(VGA_BLANK_N),
-        .VGA_SYNC(VGA_SYNC_N), .VGA_CLK(VGA_CLK)
+        .VGA_HS(VGA_HS), .VGA_VS(VGA_VS), .VGA_BLANK_N(VGA_BLANK_N),
+        .VGA_SYNC_N(VGA_SYNC_N), .VGA_CLK(VGA_CLK)
     );
     defparam VGA.RESOLUTION = "160x120";
-    defparam VGA.MONOCHROME = "FALSE";
-    defparam VGA.BITS_PER_COLOUR_CHANNEL = 1;
     defparam VGA.BACKGROUND_IMAGE = "ui_layout.mif"; 
 
 endmodule
