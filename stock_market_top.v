@@ -28,12 +28,29 @@ module stock_market_top (
         .current_day_out(current_day)
     );
 
-    // =========================================================
-    // ROUND-ROBIN STAT MULTIPLEXER (Draws all 5 numbers cleanly)
-    // =========================================================
-    // Cycles every 65,536 clocks (~1.3ms) so text_plotter has plenty
-    // of time to finish drawing 5 digits (~400 clocks), while leaving
-    // 99% of clock cycles open for the live graph!
+    reg [7:0] clear_x;
+    reg [6:0] clear_y;
+    reg clearing_graph;
+
+    always @(posedge CLOCK_50) begin
+        if (!resetn) begin
+            clear_x <= 8'd20; 
+            clear_y <= 7'd15; 
+            clearing_graph <= 1'b1;
+        end else if (clearing_graph) begin
+            if (clear_x < 8'd155) begin
+                clear_x <= clear_x + 1'b1;
+            end else begin
+                clear_x <= 8'd20; 
+                if (clear_y < 7'd115) begin
+                    clear_y <= clear_y + 1'b1;
+                end else begin
+                    clearing_graph <= 1'b0; 
+                end
+            end
+        end
+    end
+
     reg [15:0] stat_timer;
     reg [2:0] stat_index;
     reg trigger_text;
@@ -46,67 +63,34 @@ module stock_market_top (
             stat_timer <= 16'd0;
             stat_index <= 3'd0;
             trigger_text <= 1'b0;
-        end else begin
+            active_stat_value <= 17'd10000;
+            active_start_x <= 8'd5;
+            active_start_y <= 7'd20;
+        end else if (!clearing_graph) begin 
             stat_timer <= stat_timer + 1'b1;
             
-            // Advance to the next stat at timer == 0
             if (stat_timer == 16'd0) begin
-                if (stat_index == 3'd4)
-                    stat_index <= 3'd0;
-                else
-                    stat_index <= stat_index + 1'b1;
+                if (stat_index == 3'd4) stat_index <= 3'd0;
+                else stat_index <= stat_index + 1'b1;
+
+                case (stat_index)
+                    3'd0: begin active_stat_value <= player_shares; active_start_x <= 8'd5; active_start_y <= 7'd35; end
+                    3'd1: begin active_stat_value <= bot_cash; active_start_x <= 8'd110; active_start_y <= 7'd20; end
+                    3'd2: begin active_stat_value <= bot_shares; active_start_x <= 8'd110; active_start_y <= 7'd35; end
+                    3'd3: begin active_stat_value <= current_price; active_start_x <= 8'd60; active_start_y <= 7'd105; end
+                    default: begin active_stat_value <= player_cash; active_start_x <= 8'd5; active_start_y <= 7'd20; end
+                endcase
             end
 
-            // Pulse trigger_text after active_stat_value & coordinates settle
-            // Avoid pulsing on the exact cycle current_day changes so graph_plot isn't blocked
-            if (stat_timer == 16'd10)
-                trigger_text <= 1'b1;
-            else
-                trigger_text <= 1'b0;
+            if (stat_timer == 16'd10) trigger_text <= 1'b1;
+            else trigger_text <= 1'b0;
         end
     end
 
-    // Screen coordinates for each of the 5 numbers:
-    // (Adjust start_x and start_y to line up with your ui_layout.mif boxes)
-    always @(*) begin
-        case (stat_index)
-            3'd0: begin // 1. Player Cash (Top-Left Box)
-                active_stat_value = player_cash;
-                active_start_x    = 8'd5;
-                active_start_y    = 7'd20;
-            end
-            3'd1: begin // 2. Player Shares (Below Player Cash)
-                active_stat_value = player_shares;
-                active_start_x    = 8'd5;
-                active_start_y    = 7'd35;
-            end
-            3'd2: begin // 3. Bot Cash (Middle-Left Box)
-                active_stat_value = bot_cash;
-                active_start_x    = 8'd5;
-                active_start_y    = 7'd65;
-            end
-            3'd3: begin // 4. Bot Shares (Below Bot Cash)
-                active_stat_value = bot_shares;
-                active_start_x    = 8'd5;
-                active_start_y    = 7'd80;
-            end
-            3'd4: begin // 5. Current Stock Price (Bottom-Left or Header)
-                active_stat_value = current_price;
-                active_start_x    = 8'd5;
-                active_start_y    = 7'd105;
-            end
-            default: begin
-                active_stat_value = player_cash;
-                active_start_x    = 8'd5;
-                active_start_y    = 7'd20;
-            end
-        endcase
-    end
-
-    wire [7:0] graph_x, text_x, final_vga_x;
-    wire [6:0] graph_y, text_y, final_vga_y;
-    wire [2:0] graph_color, text_color, final_vga_color;
-    wire graph_plot, text_plot, final_vga_plot;
+    wire [7:0] graph_x, text_x, arbiter_vga_x;
+    wire [6:0] graph_y, text_y, arbiter_vga_y;
+    wire [2:0] graph_color, text_color, arbiter_vga_color;
+    wire graph_plot, text_plot, arbiter_vga_plot;
 
     vga_live_graph graph_engine (
         .clk(CLOCK_50),
@@ -138,8 +122,13 @@ module stock_market_top (
         .current_day(current_day),
         .graph_x(graph_x), .graph_y(graph_y), .graph_color(graph_color), .graph_plot_request(graph_plot),
         .text_x(text_x), .text_y(text_y), .text_color(text_color), .text_plot_request(text_plot),
-        .vga_x(final_vga_x), .vga_y(final_vga_y), .vga_color(final_vga_color), .vga_plot(final_vga_plot)
+        .vga_x(arbiter_vga_x), .vga_y(arbiter_vga_y), .vga_color(arbiter_vga_color), .vga_plot(arbiter_vga_plot)
     );
+
+    wire [7:0] final_vga_x     = clearing_graph ? clear_x : arbiter_vga_x;
+    wire [6:0] final_vga_y     = clearing_graph ? clear_y : arbiter_vga_y;
+    wire [2:0] final_vga_color = clearing_graph ? 3'b000  : arbiter_vga_color; 
+    wire       final_vga_plot  = clearing_graph ? 1'b1    : arbiter_vga_plot;
 
     vga_adapter VGA (
         .resetn(resetn),
