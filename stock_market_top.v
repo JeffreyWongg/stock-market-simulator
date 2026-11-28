@@ -14,6 +14,8 @@ module stock_market_top (
     wire [16:0] player_cash, player_shares;
     wire [16:0] bot_cash, bot_shares;
     wire [5:0] current_day;
+    wire game_over;
+    wire [1:0] winner;
 
     gameboard main_gameboard (
         .CLOCK_50(CLOCK_50),
@@ -25,7 +27,9 @@ module stock_market_top (
         .playerShares_out(player_shares),
         .botCash_out(bot_cash),
         .botShares_out(bot_shares),
-        .current_day_out(current_day)
+        .current_day_out(current_day),
+        .game_over_out(game_over),
+        .winner_out(winner)
     );
 
     reg [7:0] clear_x;
@@ -78,6 +82,7 @@ module stock_market_top (
                     3'd1: begin active_stat_value <= bot_cash; active_start_x <= 8'd110; active_start_y <= 7'd20; end
                     3'd2: begin active_stat_value <= bot_shares; active_start_x <= 8'd110; active_start_y <= 7'd35; end
                     3'd3: begin active_stat_value <= current_price; active_start_x <= 8'd60; active_start_y <= 7'd105; end
+                    3'd4: begin active_stat_value <= player_cash; active_start_x <= 8'd5; active_start_y <= 7'd20; end
                     default: begin active_stat_value <= player_cash; active_start_x <= 8'd5; active_start_y <= 7'd20; end
                 endcase
             end
@@ -125,10 +130,26 @@ module stock_market_top (
         .vga_x(arbiter_vga_x), .vga_y(arbiter_vga_y), .vga_color(arbiter_vga_color), .vga_plot(arbiter_vga_plot)
     );
 
-    wire [7:0] final_vga_x     = clearing_graph ? clear_x : arbiter_vga_x;
-    wire [6:0] final_vga_y     = clearing_graph ? clear_y : arbiter_vga_y;
-    wire [2:0] final_vga_color = clearing_graph ? 3'b000  : arbiter_vga_color; 
-    wire       final_vga_plot  = clearing_graph ? 1'b1    : arbiter_vga_plot;
+    wire [7:0] win_x;
+    wire [6:0] win_y;
+    wire [2:0] win_color;
+    wire win_plot;
+
+    vga_winner_screen win_engine (
+        .clk(CLOCK_50),
+        .resetn(resetn),
+        .game_over(game_over),
+        .winner(winner),
+        .vga_x(win_x),
+        .vga_y(win_y),
+        .vga_color(win_color),
+        .plot_req(win_plot)
+    );
+
+    wire [7:0] final_vga_x     = clearing_graph ? clear_x : (win_plot ? win_x     : arbiter_vga_x);
+    wire [6:0] final_vga_y     = clearing_graph ? clear_y : (win_plot ? win_y     : arbiter_vga_y);
+    wire [2:0] final_vga_color = clearing_graph ? 3'b000  : (win_plot ? win_color : arbiter_vga_color); 
+    wire       final_vga_plot  = clearing_graph ? 1'b1    : (win_plot ? win_plot  : arbiter_vga_plot);
 
     vga_adapter VGA (
         .resetn(resetn),
