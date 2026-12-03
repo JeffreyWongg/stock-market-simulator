@@ -32,6 +32,7 @@ module vga_text_plotter (
     reg trigger_draw;
     reg [2:0] text_fg;
 
+
     localparam [3:0] L_NUM    = 4'd0;
     localparam [3:0] L_PLAYER = 4'd1;
     localparam [3:0] L_BOT    = 4'd2;
@@ -49,6 +50,7 @@ module vga_text_plotter (
     localparam [3:0] L_BLANK  = 4'd14;
     localparam [3:0] L_COUNT  = 4'd15;
 
+
     localparam [2:0] WHITE   = 3'b111;
     localparam [2:0] CYAN    = 3'b011;
     localparam [2:0] YELLOW  = 3'b110;
@@ -56,20 +58,26 @@ module vga_text_plotter (
     localparam [2:0] GREEN   = 3'b010;
     localparam [2:0] RED     = 3'b100;
 
+
     wire [3:0] player_trade_word = (last_player_trade == 2'd1) ? L_BOUGHT : ((last_player_trade == 2'd2) ? L_SOLD : L_NONE);
     wire [2:0] player_trade_color = (last_player_trade == 2'd1) ? CYAN : ((last_player_trade == 2'd2) ? YELLOW : WHITE);
     wire [3:0] bot_trade_word = (last_bot_trade == 2'd1) ? L_BOUGHT : ((last_bot_trade == 2'd2) ? L_SOLD : L_NONE);
     wire [2:0] bot_trade_color = (last_bot_trade == 2'd1) ? MAGENTA : WHITE;
 
+
     wire player_crown = game_over && (winner == 2'd1 || winner == 2'd3);
     wire bot_crown    = game_over && (winner == 2'd2 || winner == 2'd3);
+
 
     // draws one item every 4096 clocks and loops through all 26
     reg [11:0] stat_timer;
     reg [4:0] stat_index;
 
-    always @(posedge clk) begin
-        if (!resetn) begin
+
+    always @(posedge clk)
+    begin
+        if (!resetn)
+        begin
             stat_timer <= 12'd0;
             stat_index <= 5'd0;
             trigger_draw <= 1'b0;
@@ -78,60 +86,275 @@ module vga_text_plotter (
             text_fg <= WHITE;
             start_x <= 8'd4;
             start_y <= 7'd19;
-        end else if (!clearing) begin
+        end
+
+        else if (!clearing)
+        begin
             stat_timer <= stat_timer + 1'b1;
 
-            if (stat_timer == 12'd0) begin
-                if (stat_index == 5'd25) stat_index <= 5'd0;
-                else stat_index <= stat_index + 1'b1;
+            if (stat_timer == 12'd0)
+            begin
+
+                if (stat_index == 5'd25)
+                begin
+                    stat_index <= 5'd0;
+                end
+
+                else
+                begin
+                    stat_index <= stat_index + 1'b1;
+                end
+
 
                 case (stat_index)
-                    5'd0:  begin label_id <= L_PLAYER; text_fg <= CYAN;   start_x <= 8'd4;   start_y <= 7'd19; end
-                    5'd1:  begin label_id <= L_CASH;   text_fg <= WHITE;  start_x <= 8'd4;   start_y <= 7'd28; end
-                    5'd2:  begin label_id <= L_NUM; display_value <= player_cash;   text_fg <= CYAN; start_x <= 8'd4; start_y <= 7'd35; end
-                    5'd3:  begin label_id <= L_SHARES; text_fg <= WHITE;  start_x <= 8'd4;   start_y <= 7'd45; end
-                    5'd4:  begin label_id <= L_NUM; display_value <= player_shares; text_fg <= CYAN; start_x <= 8'd4; start_y <= 7'd52; end
-                    5'd5:  begin label_id <= L_LAST;   text_fg <= WHITE;  start_x <= 8'd4;   start_y <= 7'd63; end
-                    5'd6:  begin label_id <= player_trade_word; text_fg <= player_trade_color; start_x <= 8'd4; start_y <= 7'd70; end
-                    5'd7:  begin label_id <= L_DOTS;   text_fg <= WHITE;  start_x <= 8'd4;   start_y <= 7'd84; end
-                    5'd8:  begin label_id <= L_BUY;    text_fg <= CYAN;   start_x <= 8'd4;   start_y <= 7'd91; end
-                    5'd9:  begin label_id <= L_SELL;   text_fg <= YELLOW; start_x <= 8'd4;   start_y <= 7'd98; end
-                    5'd10: begin label_id <= player_crown ? L_CROWN : L_BLANK; text_fg <= YELLOW; start_x <= 8'd34; start_y <= 7'd19; end
 
-                    5'd11: begin label_id <= L_BOT;    text_fg <= MAGENTA; start_x <= 8'd116; start_y <= 7'd19; end
-                    5'd12: begin label_id <= L_CASH;   text_fg <= WHITE;   start_x <= 8'd116; start_y <= 7'd28; end
-                    5'd13: begin label_id <= L_NUM; display_value <= bot_cash;   text_fg <= MAGENTA; start_x <= 8'd116; start_y <= 7'd35; end
-                    5'd14: begin label_id <= L_SHARES; text_fg <= WHITE;   start_x <= 8'd116; start_y <= 7'd45; end
-                    5'd15: begin label_id <= L_NUM; display_value <= bot_shares; text_fg <= MAGENTA; start_x <= 8'd116; start_y <= 7'd52; end
-                    5'd16: begin label_id <= L_LAST;   text_fg <= WHITE;   start_x <= 8'd116; start_y <= 7'd63; end
-                    5'd17: begin label_id <= bot_trade_word; text_fg <= bot_trade_color; start_x <= 8'd116; start_y <= 7'd70; end
-                    5'd18: begin label_id <= L_DOTS;   text_fg <= WHITE;   start_x <= 8'd116; start_y <= 7'd84; end
-                    5'd19: begin label_id <= L_BUY;    text_fg <= MAGENTA; start_x <= 8'd116; start_y <= 7'd91; end
-                    5'd20: begin label_id <= L_SELL;   text_fg <= WHITE;   start_x <= 8'd116; start_y <= 7'd98; end
-                    5'd21: begin label_id <= bot_crown ? L_CROWN : L_BLANK; text_fg <= YELLOW; start_x <= 8'd146; start_y <= 7'd19; end
+                    5'd0:
+                    begin
+                        label_id <= L_PLAYER;
+                        text_fg <= CYAN;
+                        start_x <= 8'd4;
+                        start_y <= 7'd19;
+                    end
 
-                    5'd22: begin label_id <= L_PRICE;  text_fg <= WHITE;   start_x <= 8'd56;  start_y <= 7'd17; end
-                    5'd23: begin
+                    5'd1:
+                    begin
+                        label_id <= L_CASH;
+                        text_fg <= WHITE;
+                        start_x <= 8'd4;
+                        start_y <= 7'd28;
+                    end
+
+                    5'd2:
+                    begin
+                        label_id <= L_NUM;
+                        display_value <= player_cash;
+                        text_fg <= CYAN;
+                        start_x <= 8'd4;
+                        start_y <= 7'd35;
+                    end
+
+                    5'd3:
+                    begin
+                        label_id <= L_SHARES;
+                        text_fg <= WHITE;
+                        start_x <= 8'd4;
+                        start_y <= 7'd45;
+                    end
+
+                    5'd4:
+                    begin
+                        label_id <= L_NUM;
+                        display_value <= player_shares;
+                        text_fg <= CYAN;
+                        start_x <= 8'd4;
+                        start_y <= 7'd52;
+                    end
+
+                    5'd5:
+                    begin
+                        label_id <= L_LAST;
+                        text_fg <= WHITE;
+                        start_x <= 8'd4;
+                        start_y <= 7'd63;
+                    end
+
+                    5'd6:
+                    begin
+                        label_id <= player_trade_word;
+                        text_fg <= player_trade_color;
+                        start_x <= 8'd4;
+                        start_y <= 7'd70;
+                    end
+
+                    5'd7:
+                    begin
+                        label_id <= L_DOTS;
+                        text_fg <= WHITE;
+                        start_x <= 8'd4;
+                        start_y <= 7'd84;
+                    end
+
+                    5'd8:
+                    begin
+                        label_id <= L_BUY;
+                        text_fg <= CYAN;
+                        start_x <= 8'd4;
+                        start_y <= 7'd91;
+                    end
+
+                    5'd9:
+                    begin
+                        label_id <= L_SELL;
+                        text_fg <= YELLOW;
+                        start_x <= 8'd4;
+                        start_y <= 7'd98;
+                    end
+
+                    5'd10:
+                    begin
+                        label_id <= player_crown ? L_CROWN : L_BLANK;
+                        text_fg <= YELLOW;
+                        start_x <= 8'd34;
+                        start_y <= 7'd19;
+                    end
+
+
+                    5'd11:
+                    begin
+                        label_id <= L_BOT;
+                        text_fg <= MAGENTA;
+                        start_x <= 8'd116;
+                        start_y <= 7'd19;
+                    end
+
+                    5'd12:
+                    begin
+                        label_id <= L_CASH;
+                        text_fg <= WHITE;
+                        start_x <= 8'd116;
+                        start_y <= 7'd28;
+                    end
+
+                    5'd13:
+                    begin
+                        label_id <= L_NUM;
+                        display_value <= bot_cash;
+                        text_fg <= MAGENTA;
+                        start_x <= 8'd116;
+                        start_y <= 7'd35;
+                    end
+
+                    5'd14:
+                    begin
+                        label_id <= L_SHARES;
+                        text_fg <= WHITE;
+                        start_x <= 8'd116;
+                        start_y <= 7'd45;
+                    end
+
+                    5'd15:
+                    begin
+                        label_id <= L_NUM;
+                        display_value <= bot_shares;
+                        text_fg <= MAGENTA;
+                        start_x <= 8'd116;
+                        start_y <= 7'd52;
+                    end
+
+                    5'd16:
+                    begin
+                        label_id <= L_LAST;
+                        text_fg <= WHITE;
+                        start_x <= 8'd116;
+                        start_y <= 7'd63;
+                    end
+
+                    5'd17:
+                    begin
+                        label_id <= bot_trade_word;
+                        text_fg <= bot_trade_color;
+                        start_x <= 8'd116;
+                        start_y <= 7'd70;
+                    end
+
+                    5'd18:
+                    begin
+                        label_id <= L_DOTS;
+                        text_fg <= WHITE;
+                        start_x <= 8'd116;
+                        start_y <= 7'd84;
+                    end
+
+                    5'd19:
+                    begin
+                        label_id <= L_BUY;
+                        text_fg <= MAGENTA;
+                        start_x <= 8'd116;
+                        start_y <= 7'd91;
+                    end
+
+                    5'd20:
+                    begin
+                        label_id <= L_SELL;
+                        text_fg <= WHITE;
+                        start_x <= 8'd116;
+                        start_y <= 7'd98;
+                    end
+
+                    5'd21:
+                    begin
+                        label_id <= bot_crown ? L_CROWN : L_BLANK;
+                        text_fg <= YELLOW;
+                        start_x <= 8'd146;
+                        start_y <= 7'd19;
+                    end
+
+
+                    5'd22:
+                    begin
+                        label_id <= L_PRICE;
+                        text_fg <= WHITE;
+                        start_x <= 8'd56;
+                        start_y <= 7'd17;
+                    end
+
+                    5'd23:
+                    begin
                         label_id <= L_NUM;
                         display_value <= current_price;
-                        if (price_up) text_fg <= GREEN;
-                        else text_fg <= RED;
+
+                        if (price_up)
+                        begin
+                            text_fg <= GREEN;
+                        end
+
+                        else
+                        begin
+                            text_fg <= RED;
+                        end
+
                         start_x <= 8'd86;
                         start_y <= 7'd17;
                     end
 
-                    5'd24: begin label_id <= L_COUNT; text_fg <= WHITE; start_x <= 8'd4; start_y <= 7'd106; end
-                    default: begin label_id <= L_NUM; display_value <= {7'd0, trade_qty}; text_fg <= CYAN; start_x <= 8'd4; start_y <= 7'd113; end
+
+                    5'd24:
+                    begin
+                        label_id <= L_COUNT;
+                        text_fg <= WHITE;
+                        start_x <= 8'd4;
+                        start_y <= 7'd106;
+                    end
+
+                    default:
+                    begin
+                        label_id <= L_NUM;
+                        display_value <= {7'd0, trade_qty};
+                        text_fg <= CYAN;
+                        start_x <= 8'd4;
+                        start_y <= 7'd113;
+                    end
+
                 endcase
             end
 
-            if (stat_timer == 12'd10) trigger_draw <= 1'b1;
-            else trigger_draw <= 1'b0;
+
+            if (stat_timer == 12'd10)
+            begin
+                trigger_draw <= 1'b1;
+            end
+
+            else
+            begin
+                trigger_draw <= 1'b0;
+            end
         end
     end
 
+
     // font.mif has 32 characters with 8 rows each
     reg [7:0] font_rom [255:0] /* synthesis ram_init_file = "font.mif" */;
+
 
     localparam [4:0] C_A = 5'd10;
     localparam [4:0] C_B = 5'd11;
@@ -153,6 +376,7 @@ module vga_text_plotter (
     localparam [4:0] C_SP = 5'd27;
     localparam [4:0] C_CROWN = 5'd28;
 
+
     localparam S_IDLE      = 3'd0;
     localparam S_CONVERT   = 3'd1;
     localparam S_FETCH     = 3'd2;
@@ -162,6 +386,7 @@ module vga_text_plotter (
     localparam S_START     = 3'd6;
 
     reg [2:0] state;
+
 
     reg [19:0] bcd_digits;
     reg [2:0] char_pos;
@@ -173,8 +398,11 @@ module vga_text_plotter (
     reg [3:0] count;
     reg [16:0] place_value;
 
+
     reg [29:0] label_str;
-    always @(*) begin
+
+    always @(*)
+    begin
         case (label_id)
             4'd1:  label_str = {C_P, C_L, C_A, C_Y, C_E, C_R};         // player
             4'd2:  label_str = {C_B, C_O, C_T, C_SP, C_SP, C_SP};      // bot
@@ -194,17 +422,35 @@ module vga_text_plotter (
         endcase
     end
 
+
     // numbers are 5 characters, words are 6, crown and blank are 1
     reg [2:0] last_pos;
-    always @(*) begin
-        if (label_id == 4'd0) last_pos = 3'd4;
-        else if (label_id == 4'd13 || label_id == 4'd14) last_pos = 3'd0;
-        else last_pos = 3'd5;
+
+    always @(*)
+    begin
+        if (label_id == 4'd0)
+        begin
+            last_pos = 3'd4;
+        end
+
+        else if (label_id == 4'd13 || label_id == 4'd14)
+        begin
+            last_pos = 3'd0;
+        end
+
+        else
+        begin
+            last_pos = 3'd5;
+        end
     end
 
+
     reg [4:0] target_num;
-    always @(*) begin
-        if (label_id == 4'd0) begin
+
+    always @(*)
+    begin
+        if (label_id == 4'd0)
+        begin
             case (char_pos)
                 3'd0: target_num = {1'b0, bcd_digits[19:16]};
                 3'd1: target_num = {1'b0, bcd_digits[15:12]};
@@ -212,7 +458,10 @@ module vga_text_plotter (
                 3'd3: target_num = {1'b0, bcd_digits[7:4]};
                 default: target_num = {1'b0, bcd_digits[3:0]};
             endcase
-        end else begin
+        end
+
+        else
+        begin
             case (char_pos)
                 3'd0: target_num = label_str[29:25];
                 3'd1: target_num = label_str[24:20];
@@ -224,7 +473,9 @@ module vga_text_plotter (
         end
     end
 
-    always @(*) begin
+
+    always @(*)
+    begin
         case (bcd_idx)
             3'd4: place_value = 17'd10000;
             3'd3: place_value = 17'd1000;
@@ -234,40 +485,61 @@ module vga_text_plotter (
         endcase
     end
 
-    always @(posedge clk) begin
-        if (!resetn) begin
+
+    always @(posedge clk)
+    begin
+        if (!resetn)
+        begin
             state <= S_IDLE;
             text_plot_req <= 1'b0;
             draw_done <= 1'b0;
-        end else begin
+        end
 
+        else
+        begin
             text_plot_req <= 1'b0;
 
             case (state)
-                S_IDLE: begin
+
+                S_IDLE:
+                begin
                     draw_done <= 1'b0;
-                    if (trigger_draw) begin
+
+                    if (trigger_draw)
+                    begin
                         state <= S_CONVERT;
                     end
                 end
 
-                S_CONVERT: begin
-                    if (label_id == 4'd0) begin
+
+                S_CONVERT:
+                begin
+                    if (label_id == 4'd0)
+                    begin
                         remaining <= display_value;
                         bcd_idx <= 3'd4;
                         count <= 4'd0;
                         state <= S_BCD;
-                    end else begin
+                    end
+
+                    else
+                    begin
                         state <= S_START;
                     end
                 end
 
+
                 // subtract each place value over and over to get the decimal digits
-                S_BCD: begin
-                    if (remaining >= place_value) begin
+                S_BCD:
+                begin
+                    if (remaining >= place_value)
+                    begin
                         remaining <= remaining - place_value;
                         count <= count + 1'b1;
-                    end else begin
+                    end
+
+                    else
+                    begin
                         case (bcd_idx)
                             3'd4: bcd_digits[19:16] <= count;
                             3'd3: bcd_digits[15:12] <= count;
@@ -275,61 +547,104 @@ module vga_text_plotter (
                             3'd1: bcd_digits[7:4]   <= count;
                             default: bcd_digits[3:0] <= count;
                         endcase
+
                         count <= 4'd0;
-                        if (bcd_idx == 3'd0) state <= S_START;
-                        else bcd_idx <= bcd_idx - 1'b1;
+
+                        if (bcd_idx == 3'd0)
+                        begin
+                            state <= S_START;
+                        end
+
+                        else
+                        begin
+                            bcd_idx <= bcd_idx - 1'b1;
+                        end
                     end
                 end
 
-                S_START: begin
+
+                S_START:
+                begin
                     char_pos <= 3'd0;
                     row_count <= 3'd0;
                     state <= S_FETCH;
                 end
 
-                S_FETCH: begin
+
+                S_FETCH:
+                begin
                     pixel_data <= font_rom[{target_num, row_count}];
                     col_count <= 3'd0;
                     state <= S_DRAW_ROW;
                 end
 
-                S_DRAW_ROW: begin
+
+                S_DRAW_ROW:
+                begin
                     // characters are 4 pixels apart but each draws 8 wide, the next one covers the extra
                     text_x <= start_x + {char_pos, 2'b00} + col_count;
                     text_y <= start_y + row_count;
 
                     // black pixels erase whatever was there before
                     if (pixel_data[7 - col_count] == 1'b1)
+                    begin
                         text_color <= text_fg;
+                    end
+
                     else
+                    begin
                         text_color <= 3'b000;
+                    end
+
                     text_plot_req <= 1'b1;
 
-                    if (col_count == 3'd7) begin
-                        if (row_count == 3'd4) begin
+                    if (col_count == 3'd7)
+                    begin
+
+                        if (row_count == 3'd4)
+                        begin
                             state <= S_NEXT_CHAR;
-                        end else begin
+                        end
+
+                        else
+                        begin
                             row_count <= row_count + 1'b1;
                             state <= S_FETCH;
                         end
-                    end else begin
+
+                    end
+
+                    else
+                    begin
                         col_count <= col_count + 1'b1;
                     end
                 end
 
-                S_NEXT_CHAR: begin
-                    if (char_pos == last_pos) begin
+
+                S_NEXT_CHAR:
+                begin
+                    if (char_pos == last_pos)
+                    begin
                         draw_done <= 1'b1;
                         state <= S_IDLE;
-                    end else begin
+                    end
+
+                    else
+                    begin
                         char_pos <= char_pos + 1'b1;
                         row_count <= 3'd0;
                         state <= S_FETCH;
                     end
                 end
 
-                default: state <= S_IDLE;
+
+                default:
+                begin
+                    state <= S_IDLE;
+                end
+
             endcase
         end
     end
+
 endmodule

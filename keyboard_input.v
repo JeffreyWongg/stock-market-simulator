@@ -16,6 +16,7 @@ module keyboard_input (
     wire [7:0] kb_data;
     wire kb_data_en;
 
+    // calling PS2 module to get the keyboard data translations
     PS2_Controller PS2 (
         .CLOCK_50(CLOCK_50),
         .reset(~hard_resetn),
@@ -29,12 +30,18 @@ module keyboard_input (
         .received_data_en(kb_data_en)
     );
 
-    // top row number keys only
+
     reg key_is_digit;
-    reg [3:0] key_digit;
-    always @(*) begin
+
+    reg [3:0] key_digit; // 4 bits for the digit (maximum is 9)
+
+    always @(*)
+    begin
         key_is_digit = 1'b1;
+
         case (kb_data)
+
+            // numbers 0 to 9 along the top row 
             8'h45: key_digit = 4'd0;
             8'h16: key_digit = 4'd1;
             8'h1E: key_digit = 4'd2;
@@ -45,15 +52,24 @@ module keyboard_input (
             8'h3D: key_digit = 4'd7;
             8'h3E: key_digit = 4'd8;
             8'h46: key_digit = 4'd9;
-            default: begin key_digit = 4'd0; key_is_digit = 1'b0; end
+
+            default:
+            begin
+                key_digit = 4'd0;
+                key_is_digit = 1'b0;
+            end
+
         endcase
     end
+
 
     // f0 means the next code is a key release, e0 means an extended key, both get skipped
     reg break_next;
     reg ext_next;
+
     // so holding a key only counts once
     reg [7:0] held_code;
+
     // keeps reset low for a few clocks after esc
     reg [3:0] esc_cnt;
     reg [9:0] kb_qty;
@@ -61,37 +77,88 @@ module keyboard_input (
     // typed count * 10 + new digit, done with shifts
     wire [13:0] next_qty = {kb_qty, 3'b000} + {kb_qty, 1'b0} + key_digit;
 
-    always @(posedge CLOCK_50) begin
+
+    always @(posedge CLOCK_50)
+    begin
         kb_buy <= 1'b0;
         kb_sell <= 1'b0;
-        if (esc_cnt != 4'd0) esc_cnt <= esc_cnt - 1'b1;
 
-        if (!hard_resetn) begin
+        if (esc_cnt != 4'd0)
+        begin
+            esc_cnt <= esc_cnt - 1'b1;
+        end
+
+
+        if (!hard_resetn)
+        begin
             break_next <= 1'b0;
             ext_next <= 1'b0;
             held_code <= 8'd0;
             kb_qty <= 10'd0;
             esc_cnt <= 4'd0;
-        end else if (kb_data_en) begin
-            if (kb_data == 8'hF0) break_next <= 1'b1;
-            else if (kb_data == 8'hE0) ext_next <= 1'b1;
-            else if (break_next) begin
+        end
+
+        else if (kb_data_en)
+        begin
+
+            if (kb_data == 8'hF0)
+            begin
+                break_next <= 1'b1;
+            end
+
+            else if (kb_data == 8'hE0)
+            begin
+                ext_next <= 1'b1;
+            end
+
+            else if (break_next)
+            begin
                 break_next <= 1'b0;
                 ext_next <= 1'b0;
                 held_code <= 8'd0;
             end
-            else if (ext_next) ext_next <= 1'b0;
-            else if (kb_data != held_code) begin
+
+            else if (ext_next)
+            begin
+                ext_next <= 1'b0;
+            end
+
+            else if (kb_data != held_code)
+            begin
                 held_code <= kb_data;
-                if (kb_data == 8'h5A) kb_buy <= 1'b1;                  // enter
-                else if (kb_data == 8'h66) kb_sell <= 1'b1;            // backspace
-                else if (kb_data == 8'h76) begin                       // esc
+
+                // enter
+                if (kb_data == 8'h5A)
+                begin
+                    kb_buy <= 1'b1;
+                end
+
+                // backspace
+                else if (kb_data == 8'h66)
+                begin
+                    kb_sell <= 1'b1;
+                end
+
+                // escape
+                else if (kb_data == 8'h76)
+                begin
                     esc_cnt <= 4'd15;
                     kb_qty <= 10'd0;
                 end
-                else if (kb_data == 8'h29) kb_qty <= 10'd0;            // space clears the count
-                else if (key_is_digit && kb_qty < 10'd100) kb_qty <= next_qty[9:0];
+
+                // space clears the count
+                else if (kb_data == 8'h29)
+                begin
+                    kb_qty <= 10'd0;
+                end
+
+                else if (key_is_digit && kb_qty < 10'd100)
+                begin
+                    kb_qty <= next_qty[9:0];
+                end
+
             end
+
         end
     end
 

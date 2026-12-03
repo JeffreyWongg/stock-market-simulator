@@ -21,26 +21,34 @@ module vga_display_controller (
     output reg vga_plot
 );
 
-    always @(posedge clk) begin
-        if (!resetn) begin
+    always @(posedge clk)
+    begin
+        if (!resetn)
+        begin
             vga_plot <= 1'b0;
-        end else begin
+        end
+        else
+        begin
             // graph goes first, text gets redrawn constantly so a lost pixel comes back
-            if (graph_plot_request) begin
+            if (graph_plot_request)
+            begin
                 vga_x <= graph_x;
                 vga_y <= graph_y;
                 vga_color <= graph_color;
                 vga_plot <= 1'b1;
             end
-            else if (text_plot_request) begin
+            else if (text_plot_request)
+            begin
                 vga_x <= text_x;
                 vga_y <= text_y;
                 vga_color <= text_color;
                 vga_plot <= 1'b1;
             end
-            else begin
+            else
+            begin
                 vga_plot <= 1'b0;
             end
         end
     end
+
 endmodule

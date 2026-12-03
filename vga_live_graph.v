@@ -33,8 +33,10 @@ module vga_live_graph (
 
     assign clearing = (state == S_CLEAR_BOX) || (state == S_CLEAR_HDR);
 
+
     reg [7:0] clear_x;
     reg [6:0] clear_y;
+
 
     reg [7:0] bar_x;
     reg [6:0] bar_y;
@@ -45,11 +47,19 @@ module vga_live_graph (
     // green bar means the price went up
     assign price_up = (bar_color == 3'b010);
 
+
     reg [6:0] hdr_row;
 
+
     // a dot waits here until the drawing state is free
-    reg pend_player_buy, pend_player_sell, pend_bot_buy, pend_bot_sell;
-    reg [16:0] prev_player_shares, prev_bot_shares;
+    reg pend_player_buy;
+    reg pend_player_sell;
+    reg pend_bot_buy;
+    reg pend_bot_sell;
+
+    reg [16:0] prev_player_shares;
+    reg [16:0] prev_bot_shares;
+
 
     // bar height is (price - 150) * 3, so prices need to stay between 150 and 178
     wire [7:0] raw_diff = current_price - 8'd150;
@@ -57,12 +67,16 @@ module vga_live_graph (
     wire [7:0] height = diff + diff + diff;
     wire [6:0] top_y = 7'd115 - height[6:0];
 
+
     // trade dots sit above the bar, player 3 pixels up and bot 6 pixels up
     wire [6:0] player_mark_y = cur_top_y - 7'd3;
     wire [6:0] bot_mark_y    = cur_top_y - 7'd6;
 
-    always @(posedge clk) begin
-        if (!resetn) begin
+
+    always @(posedge clk)
+    begin
+        if (!resetn)
+        begin
             state <= S_CLEAR_BOX;
             clear_x <= 8'd48;
             clear_y <= 7'd17;
@@ -85,127 +99,215 @@ module vga_live_graph (
             prev_bot_shares <= 17'd0;
             last_player_trade <= 2'd0;
             last_bot_trade <= 2'd0;
-        end else begin
+        end
+
+        else
+        begin
             vga_plot <= 1'b0;
 
             case (state)
-                S_CLEAR_BOX: begin
+
+                S_CLEAR_BOX:
+                begin
                     vga_x <= clear_x;
                     vga_y <= clear_y;
                     vga_color <= 3'b000;
                     vga_plot <= 1'b1;
-                    if (clear_x < 8'd111) begin
+
+                    if (clear_x < 8'd111)
+                    begin
                         clear_x <= clear_x + 1'b1;
-                    end else if (clear_y < 7'd115) begin
+                    end
+
+                    else if (clear_y < 7'd115)
+                    begin
                         clear_x <= 8'd48;
                         clear_y <= clear_y + 1'b1;
-                    end else begin
+                    end
+
+                    else
+                    begin
                         clear_x <= 8'd48;
                         clear_y <= 7'd5;
                         state <= S_CLEAR_HDR;
                     end
                 end
 
-                S_CLEAR_HDR: begin
+
+                S_CLEAR_HDR:
+                begin
                     vga_x <= clear_x;
                     vga_y <= clear_y;
                     vga_color <= 3'b000;
                     vga_plot <= 1'b1;
-                    if (clear_x < 8'd111) begin
+
+                    if (clear_x < 8'd111)
+                    begin
                         clear_x <= clear_x + 1'b1;
-                    end else if (clear_y < 7'd10) begin
+                    end
+
+                    else if (clear_y < 7'd10)
+                    begin
                         clear_x <= 8'd48;
                         clear_y <= clear_y + 1'b1;
-                    end else begin
+                    end
+
+                    else
+                    begin
                         state <= S_IDLE;
                     end
                 end
 
-                S_IDLE: begin
-                    if (current_day != last_day) begin
+
+                S_IDLE:
+                begin
+                    if (current_day != last_day)
+                    begin
                         last_day <= current_day;
                         state <= S_WAIT;
                     end
-                    else if (pend_player_buy) begin
-                        vga_x <= bar_x; vga_y <= player_mark_y; vga_color <= 3'b011; vga_plot <= 1'b1;
+
+                    else if (pend_player_buy)
+                    begin
+                        vga_x <= bar_x;
+                        vga_y <= player_mark_y;
+                        vga_color <= 3'b011;
+                        vga_plot <= 1'b1;
                         pend_player_buy <= 1'b0;
                     end
-                    else if (pend_player_sell) begin
-                        vga_x <= bar_x; vga_y <= player_mark_y; vga_color <= 3'b110; vga_plot <= 1'b1;
+
+                    else if (pend_player_sell)
+                    begin
+                        vga_x <= bar_x;
+                        vga_y <= player_mark_y;
+                        vga_color <= 3'b110;
+                        vga_plot <= 1'b1;
                         pend_player_sell <= 1'b0;
                     end
-                    else if (pend_bot_buy) begin
-                        vga_x <= bar_x; vga_y <= bot_mark_y; vga_color <= 3'b101; vga_plot <= 1'b1;
+
+                    else if (pend_bot_buy)
+                    begin
+                        vga_x <= bar_x;
+                        vga_y <= bot_mark_y;
+                        vga_color <= 3'b101;
+                        vga_plot <= 1'b1;
                         pend_bot_buy <= 1'b0;
                     end
-                    else if (pend_bot_sell) begin
-                        vga_x <= bar_x; vga_y <= bot_mark_y; vga_color <= 3'b111; vga_plot <= 1'b1;
+
+                    else if (pend_bot_sell)
+                    begin
+                        vga_x <= bar_x;
+                        vga_y <= bot_mark_y;
+                        vga_color <= 3'b111;
+                        vga_plot <= 1'b1;
                         pend_bot_sell <= 1'b0;
                     end
                 end
 
+
                 // price updates one clock after the day does
-                S_WAIT: begin
+                S_WAIT:
+                begin
                     state <= S_START;
                 end
 
-                S_START: begin
+
+                S_START:
+                begin
                     bar_x <= 8'd48 + {2'b00, last_day};
                     bar_y <= top_y;
                     cur_top_y <= top_y;
-                    if (current_price >= prev_price) bar_color <= 3'b010;
-                    else bar_color <= 3'b100;
+
+                    if (current_price >= prev_price)
+                    begin
+                        bar_color <= 3'b010;
+                    end
+
+                    else
+                    begin
+                        bar_color <= 3'b100;
+                    end
+
                     prev_price <= current_price;
                     state <= S_DRAW;
                 end
 
-                S_DRAW: begin
+
+                S_DRAW:
+                begin
                     vga_x <= bar_x;
                     vga_y <= bar_y;
                     vga_color <= bar_color;
                     vga_plot <= 1'b1;
-                    if (bar_y == 7'd115) begin
+
+                    if (bar_y == 7'd115)
+                    begin
                         hdr_row <= 7'd5;
                         state <= S_HDR;
-                    end else begin
+                    end
+
+                    else
+                    begin
                         bar_y <= bar_y + 1'b1;
                     end
                 end
 
-                S_HDR: begin
+
+                S_HDR:
+                begin
                     vga_x <= bar_x;
                     vga_y <= hdr_row;
                     vga_color <= 3'b110;
                     vga_plot <= 1'b1;
-                    if (hdr_row == 7'd10) begin
+
+                    if (hdr_row == 7'd10)
+                    begin
                         state <= S_IDLE;
-                    end else begin
+                    end
+
+                    else
+                    begin
                         hdr_row <= hdr_row + 1'b1;
                     end
                 end
 
-                default: state <= S_IDLE;
+
+                default:
+                begin
+                    state <= S_IDLE;
+                end
+
             endcase
+
 
             // share count changing means a trade really happened
             prev_player_shares <= player_shares;
             prev_bot_shares <= bot_shares;
-            if (player_shares > prev_player_shares) begin
+
+            if (player_shares > prev_player_shares)
+            begin
                 pend_player_buy <= 1'b1;
                 last_player_trade <= 2'd1;
             end
-            if (player_shares < prev_player_shares) begin
+
+            if (player_shares < prev_player_shares)
+            begin
                 pend_player_sell <= 1'b1;
                 last_player_trade <= 2'd2;
             end
-            if (bot_shares > prev_bot_shares) begin
+
+            if (bot_shares > prev_bot_shares)
+            begin
                 pend_bot_buy <= 1'b1;
                 last_bot_trade <= 2'd1;
             end
-            if (bot_shares < prev_bot_shares) begin
+
+            if (bot_shares < prev_bot_shares)
+            begin
                 pend_bot_sell <= 1'b1;
                 last_bot_trade <= 2'd2;
             end
         end
     end
+
 endmodule
