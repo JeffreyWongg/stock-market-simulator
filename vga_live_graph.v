@@ -1,32 +1,27 @@
 // JEFFREY
 
-// Draws everything on the graph side of the screen:
-//  - wipes the graph box and the header progress bar after every reset
-//  - one bar per day (green if the price rose, red if it fell)
-//  - the day progress bar in the header
-//  - a dot for every buy and sell
-// It also reports the price trend and each side's last trade for the text display.
 module vga_live_graph (
     input clk,
     input resetn,
     input [5:0] current_day,
     input [7:0] current_price,
-    input [16:0] player_shares,    // used to detect player buys and sells
-    input [16:0] bot_shares,       // used to detect bot buys and sells
+    input [16:0] player_shares,
+    input [16:0] bot_shares,
     output reg [7:0] vga_x,
     output reg [6:0] vga_y,
     output reg [2:0] vga_color,
     output reg vga_plot,
 
-    output clearing,                    // high while the screen areas are being wiped after reset
-    output price_up,                    // today's price is at least yesterday's
-    output reg [1:0] last_player_trade, // 0 = none, 1 = bought, 2 = sold
+    output clearing,
+    output price_up,
+    output reg [1:0] last_player_trade,
     output reg [1:0] last_bot_trade
 );
 
-    // Colors (R G B): 3'b010 green, 3'b100 red, 3'b110 yellow, 3'b011 cyan, 3'b101 magenta, 3'b111 white
-    localparam S_CLEAR_BOX = 3'd0;   // wipe the graph box
-    localparam S_CLEAR_HDR = 3'd1;   // wipe the header progress bar
+    // colors are r g b: 010 green, 100 red, 011 cyan, 110 yellow, 101 magenta, 111 white
+    // first two states wipe the screen after a reset
+    localparam S_CLEAR_BOX = 3'd0;
+    localparam S_CLEAR_HDR = 3'd1;
     localparam S_IDLE      = 3'd2;
     localparam S_WAIT      = 3'd3;
     localparam S_START     = 3'd4;
@@ -38,33 +33,31 @@ module vga_live_graph (
 
     assign clearing = (state == S_CLEAR_BOX) || (state == S_CLEAR_HDR);
 
-    // Eraser position
     reg [7:0] clear_x;
     reg [6:0] clear_y;
 
-    // Bar for the current day (drawn from the price line down to the bottom of the graph box)
     reg [7:0] bar_x;
     reg [6:0] bar_y;
     reg [2:0] bar_color;
     reg [6:0] cur_top_y;
     reg [7:0] prev_price;
 
+    // green bar means the price went up
     assign price_up = (bar_color == 3'b010);
 
-    // Progress bar in the header cell above the graph (1 column per day, rows 5 to 10)
     reg [6:0] hdr_row;
 
-    // Trade markers waiting to be drawn
+    // a dot waits here until the drawing state is free
     reg pend_player_buy, pend_player_sell, pend_bot_buy, pend_bot_sell;
     reg [16:0] prev_player_shares, prev_bot_shares;
 
-    // Price 150 to 178 is stretched to a bar height of 0 to 84 pixels: (price - 150) * 3
+    // bar height is (price - 150) * 3, so prices need to stay between 150 and 178
     wire [7:0] raw_diff = current_price - 8'd150;
     wire [7:0] diff = (current_price < 8'd150) ? 8'd0 : ((raw_diff > 8'd28) ? 8'd28 : raw_diff);
     wire [7:0] height = diff + diff + diff;
     wire [6:0] top_y = 7'd115 - height[6:0];
 
-    // Markers sit above the bar: player 3 pixels up, bot 6 pixels up
+    // trade dots sit above the bar, player 3 pixels up and bot 6 pixels up
     wire [6:0] player_mark_y = cur_top_y - 7'd3;
     wire [6:0] bot_mark_y    = cur_top_y - 7'd6;
 
@@ -96,7 +89,6 @@ module vga_live_graph (
             vga_plot <= 1'b0;
 
             case (state)
-                // Paint black over the graph box (x 48 to 111, y 17 to 115)
                 S_CLEAR_BOX: begin
                     vga_x <= clear_x;
                     vga_y <= clear_y;
@@ -114,7 +106,6 @@ module vga_live_graph (
                     end
                 end
 
-                // Paint black over the header progress bar (x 48 to 111, y 5 to 10)
                 S_CLEAR_HDR: begin
                     vga_x <= clear_x;
                     vga_y <= clear_y;
@@ -153,7 +144,7 @@ module vga_live_graph (
                     end
                 end
 
-                // The price register updates a clock after the day does, so wait for it
+                // price updates one clock after the day does
                 S_WAIT: begin
                     state <= S_START;
                 end
@@ -162,8 +153,8 @@ module vga_live_graph (
                     bar_x <= 8'd48 + {2'b00, last_day};
                     bar_y <= top_y;
                     cur_top_y <= top_y;
-                    if (current_price >= prev_price) bar_color <= 3'b010;  // price rose or stayed: green
-                    else bar_color <= 3'b100;                              // price fell: red
+                    if (current_price >= prev_price) bar_color <= 3'b010;
+                    else bar_color <= 3'b100;
                     prev_price <= current_price;
                     state <= S_DRAW;
                 end
@@ -196,7 +187,7 @@ module vga_live_graph (
                 default: state <= S_IDLE;
             endcase
 
-            // A change in share count means a trade really happened (rejected presses do nothing)
+            // share count changing means a trade really happened
             prev_player_shares <= player_shares;
             prev_bot_shares <= bot_shares;
             if (player_shares > prev_player_shares) begin

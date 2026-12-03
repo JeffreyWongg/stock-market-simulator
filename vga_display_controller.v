@@ -21,12 +21,11 @@ module vga_display_controller (
     output reg vga_plot
 );
 
-    // One pixel per clock. The graph has priority because its pixels are only drawn once;
-    // text pixels are redrawn constantly, so a dropped one is repaired within a few milliseconds.
     always @(posedge clk) begin
         if (!resetn) begin
             vga_plot <= 1'b0;
         end else begin
+            // graph goes first, text gets redrawn constantly so a lost pixel comes back
             if (graph_plot_request) begin
                 vga_x <= graph_x;
                 vga_y <= graph_y;
