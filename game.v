@@ -8,6 +8,7 @@ module game(clock, resetn, end_game, player_buy, player_sell, player_quantity, p
     output reg [1:0] winner; 
 
     wire botBuy, botSell;
+    wire [16:0] playerCashRaw, playerSharesRaw, botCashRaw, botSharesRaw;
     reg buy, sell, stop;
     reg [16:0] endPrice; 
     wire [33:0] playerStocks, botStocks;
@@ -23,11 +24,11 @@ module game(clock, resetn, end_game, player_buy, player_sell, player_quantity, p
     end
 
     // Player uses the switch quantity
-    trading player(.clock(clock), .resetn(resetn), .buy(buy), .sell(sell), .price(price), .quantity(player_quantity), .cash(playerCash), .shares(playerShares));
+    trading player(.clock(clock), .resetn(resetn), .buy(buy), .sell(sell), .price(price), .quantity(player_quantity), .cash(playerCashRaw), .shares(playerSharesRaw));
 
     // Bot logic
-    tradingbot bot1(.clock(clock), .resetn(resetn), .stop(stop), .price(price), .cash(botCash), .shares(botShares), .buy(botBuy), .sell(botSell));
-    trading bot2(.clock(clock), .resetn(resetn), .buy(botBuy), .sell(botSell), .price(price), .quantity(10'd1), .cash(botCash), .shares(botShares));
+    tradingbot bot1(.clock(clock), .resetn(resetn), .stop(stop), .price(price), .cash(botCashRaw), .shares(botSharesRaw), .buy(botBuy), .sell(botSell));
+    trading bot2(.clock(clock), .resetn(resetn), .buy(botBuy), .sell(botSell), .price(price), .quantity(10'd1), .cash(botCashRaw), .shares(botSharesRaw));
 
     always @(posedge clock) begin
         if(!resetn) begin
@@ -39,10 +40,16 @@ module game(clock, resetn, end_game, player_buy, player_sell, player_quantity, p
         end
     end
 
-    assign playerStocks = playerShares * endPrice;
-    assign botStocks = botShares * endPrice;
-    assign playerTotal = playerCash + playerStocks;
-    assign botTotal = botCash + botStocks;
+    assign playerStocks = playerSharesRaw * endPrice;
+    assign botStocks = botSharesRaw * endPrice;
+    assign playerTotal = playerCashRaw + playerStocks;
+    assign botTotal = botCashRaw + botStocks;
+
+    // Show the final value as cash and clear the displayed shares when the game ends
+    assign playerCash = game_over ? playerTotal[16:0] : playerCashRaw;
+    assign playerShares = game_over ? 0 : playerSharesRaw;
+    assign botCash = game_over ? botTotal[16:0] : botCashRaw;
+    assign botShares = game_over ? 0 : botSharesRaw;
 
     always @(*) begin
         if(!game_over) winner=0; 
