@@ -76,6 +76,7 @@ module vga_text_plotter (
             4'd10: label_str = {C_D, C_O, C_T, C_S, C_SP, C_SP};  // DOTS
             4'd11: label_str = {C_B, C_U, C_Y, C_SP, C_SP, C_SP}; // BUY
             4'd12: label_str = {C_S, C_E, C_L, C_L, C_SP, C_SP};  // SELL
+            4'd15: label_str = {C_C, C_O, C_U, C_N, C_T, C_SP};   // COUNT
             4'd13: label_str = {C_CROWN, C_SP, C_SP, C_SP, C_SP, C_SP}; // crown (1 character)
             default: label_str = {C_SP, C_SP, C_SP, C_SP, C_SP, C_SP};  // blank (also erases the crown)
         endcase
@@ -85,7 +86,7 @@ module vga_text_plotter (
     reg [2:0] last_pos;
     always @(*) begin
         if (label_id == 4'd0) last_pos = 3'd4;
-        else if (label_id >= 4'd13) last_pos = 3'd0;
+        else if (label_id == 4'd13 || label_id == 4'd14) last_pos = 3'd0;
         else last_pos = 3'd5;
     end
 

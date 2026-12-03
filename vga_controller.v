@@ -1,3 +1,5 @@
+// GIVEN BY TA
+
 module vga_controller(vga_clock, resetn, pixel_color, memory_address, 
 		VGA_R, VGA_G, VGA_B,
 		VGA_HS, VGA_VS, VGA_BLANK_N,
