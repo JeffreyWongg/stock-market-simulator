@@ -1,15 +1,15 @@
 module stock_market_top (
     input CLOCK_50,
     input [9:0] SW,
-    input [3:0] KEY, 
+    input [3:0] KEY,
     output [9:0] LEDR,
-    
+
     output [7:0] VGA_R, VGA_G, VGA_B,
     output VGA_HS, VGA_VS, VGA_BLANK_N, VGA_SYNC_N, VGA_CLK
 );
 
     wire resetn = KEY[0];
-    
+
     wire [16:0] current_price;
     wire [16:0] player_cash, player_shares;
     wire [16:0] bot_cash, bot_shares;
@@ -32,6 +32,7 @@ module stock_market_top (
         .winner_out(winner)
     );
 
+    // Wipes the graph box and the header progress bar after every reset
     reg [7:0] clear_x;
     reg [6:0] clear_y;
     reg clearing_graph;
@@ -84,46 +85,129 @@ module stock_market_top (
 
     wire price_up = (current_price >= prev_price_top);
 
-    reg [15:0] stat_timer;
-    reg [2:0] stat_index;
+    // Remember each side's last trade: 0 = none, 1 = bought, 2 = sold
+    reg [16:0] prev_player_shares, prev_bot_shares;
+    reg [1:0] last_player_trade, last_bot_trade;
+
+    always @(posedge CLOCK_50) begin
+        if (!resetn) begin
+            prev_player_shares <= 17'd0;
+            prev_bot_shares <= 17'd0;
+            last_player_trade <= 2'd0;
+            last_bot_trade <= 2'd0;
+        end else begin
+            prev_player_shares <= player_shares;
+            prev_bot_shares <= bot_shares;
+            if (player_shares > prev_player_shares) last_player_trade <= 2'd1;
+            else if (player_shares < prev_player_shares) last_player_trade <= 2'd2;
+            if (bot_shares > prev_bot_shares) last_bot_trade <= 2'd1;
+            else if (bot_shares < prev_bot_shares) last_bot_trade <= 2'd2;
+        end
+    end
+
+    // Word ids understood by vga_text_plotter (0 = draw a number)
+    localparam [3:0] L_NUM    = 4'd0;
+    localparam [3:0] L_PLAYER = 4'd1;
+    localparam [3:0] L_BOT    = 4'd2;
+    localparam [3:0] L_CASH   = 4'd3;
+    localparam [3:0] L_SHARES = 4'd4;
+    localparam [3:0] L_PRICE  = 4'd5;
+    localparam [3:0] L_LAST   = 4'd6;
+    localparam [3:0] L_BOUGHT = 4'd7;
+    localparam [3:0] L_SOLD   = 4'd8;
+    localparam [3:0] L_NONE   = 4'd9;
+    localparam [3:0] L_DOTS   = 4'd10;
+    localparam [3:0] L_BUY    = 4'd11;
+    localparam [3:0] L_SELL   = 4'd12;
+    localparam [3:0] L_CROWN  = 4'd13;
+    localparam [3:0] L_BLANK  = 4'd14;
+
+    // Colors (R G B)
+    localparam [2:0] WHITE   = 3'b111;
+    localparam [2:0] CYAN    = 3'b011;
+    localparam [2:0] YELLOW  = 3'b110;
+    localparam [2:0] MAGENTA = 3'b101;
+    localparam [2:0] GREEN   = 3'b010;
+    localparam [2:0] RED     = 3'b100;
+
+    // Text for the "last trade" lines: same colors as the dots on the graph
+    wire [3:0] player_trade_word = (last_player_trade == 2'd1) ? L_BOUGHT : ((last_player_trade == 2'd2) ? L_SOLD : L_NONE);
+    wire [2:0] player_trade_color = (last_player_trade == 2'd1) ? CYAN : ((last_player_trade == 2'd2) ? YELLOW : WHITE);
+    wire [3:0] bot_trade_word = (last_bot_trade == 2'd1) ? L_BOUGHT : ((last_bot_trade == 2'd2) ? L_SOLD : L_NONE);
+    wire [2:0] bot_trade_color = (last_bot_trade == 2'd1) ? MAGENTA : WHITE;
+
+    // Crown shows on the winner's side (both sides on a tie)
+    wire player_crown = game_over && (winner == 2'd1 || winner == 2'd3);
+    wire bot_crown    = game_over && (winner == 2'd2 || winner == 2'd3);
+
+    // Text scheduler: every 4096 clocks one item (a number or a word) is drawn, cycling through all 24
+    reg [11:0] stat_timer;
+    reg [4:0] stat_index;
     reg trigger_text;
     reg [16:0] active_stat_value;
+    reg [3:0] active_label;
     reg [2:0] active_stat_color;
     reg [7:0] active_start_x;
     reg [6:0] active_start_y;
 
     always @(posedge CLOCK_50) begin
         if (!resetn) begin
-            stat_timer <= 16'd0;
-            stat_index <= 3'd0;
+            stat_timer <= 12'd0;
+            stat_index <= 5'd0;
             trigger_text <= 1'b0;
-            active_stat_value <= 17'd10000;
-            active_stat_color <= 3'b011;
-            active_start_x <= 8'd5;
-            active_start_y <= 7'd20;
-        end else if (!clearing_graph) begin 
+            active_stat_value <= 17'd0;
+            active_label <= L_BLANK;
+            active_stat_color <= WHITE;
+            active_start_x <= 8'd4;
+            active_start_y <= 7'd19;
+        end else if (!clearing_graph) begin
             stat_timer <= stat_timer + 1'b1;
-            
-            if (stat_timer == 16'd0) begin
-                if (stat_index == 3'd4) stat_index <= 3'd0;
+
+            if (stat_timer == 12'd0) begin
+                if (stat_index == 5'd23) stat_index <= 5'd0;
                 else stat_index <= stat_index + 1'b1;
 
                 case (stat_index)
-                    3'd0: begin active_stat_value <= player_shares; active_stat_color <= 3'b011; active_start_x <= 8'd5;   active_start_y <= 7'd35; end
-                    3'd1: begin active_stat_value <= bot_cash;      active_stat_color <= 3'b101; active_start_x <= 8'd116; active_start_y <= 7'd20; end
-                    3'd2: begin active_stat_value <= bot_shares;    active_stat_color <= 3'b101; active_start_x <= 8'd116; active_start_y <= 7'd35; end
-                    3'd3: begin
+                    // ---- Player side (left) ----
+                    5'd0:  begin active_label <= L_PLAYER; active_stat_color <= CYAN;   active_start_x <= 8'd4;   active_start_y <= 7'd19; end
+                    5'd1:  begin active_label <= L_CASH;   active_stat_color <= WHITE;  active_start_x <= 8'd4;   active_start_y <= 7'd28; end
+                    5'd2:  begin active_label <= L_NUM; active_stat_value <= player_cash;   active_stat_color <= CYAN; active_start_x <= 8'd4; active_start_y <= 7'd35; end
+                    5'd3:  begin active_label <= L_SHARES; active_stat_color <= WHITE;  active_start_x <= 8'd4;   active_start_y <= 7'd45; end
+                    5'd4:  begin active_label <= L_NUM; active_stat_value <= player_shares; active_stat_color <= CYAN; active_start_x <= 8'd4; active_start_y <= 7'd52; end
+                    5'd5:  begin active_label <= L_LAST;   active_stat_color <= WHITE;  active_start_x <= 8'd4;   active_start_y <= 7'd63; end
+                    5'd6:  begin active_label <= player_trade_word; active_stat_color <= player_trade_color; active_start_x <= 8'd4; active_start_y <= 7'd70; end
+                    5'd7:  begin active_label <= L_DOTS;   active_stat_color <= WHITE;  active_start_x <= 8'd4;   active_start_y <= 7'd84; end
+                    5'd8:  begin active_label <= L_BUY;    active_stat_color <= CYAN;   active_start_x <= 8'd4;   active_start_y <= 7'd91; end
+                    5'd9:  begin active_label <= L_SELL;   active_stat_color <= YELLOW; active_start_x <= 8'd4;   active_start_y <= 7'd98; end
+                    5'd10: begin active_label <= player_crown ? L_CROWN : L_BLANK; active_stat_color <= YELLOW; active_start_x <= 8'd34; active_start_y <= 7'd19; end
+
+                    // ---- Bot side (right) ----
+                    5'd11: begin active_label <= L_BOT;    active_stat_color <= MAGENTA; active_start_x <= 8'd116; active_start_y <= 7'd19; end
+                    5'd12: begin active_label <= L_CASH;   active_stat_color <= WHITE;   active_start_x <= 8'd116; active_start_y <= 7'd28; end
+                    5'd13: begin active_label <= L_NUM; active_stat_value <= bot_cash;   active_stat_color <= MAGENTA; active_start_x <= 8'd116; active_start_y <= 7'd35; end
+                    5'd14: begin active_label <= L_SHARES; active_stat_color <= WHITE;   active_start_x <= 8'd116; active_start_y <= 7'd45; end
+                    5'd15: begin active_label <= L_NUM; active_stat_value <= bot_shares; active_stat_color <= MAGENTA; active_start_x <= 8'd116; active_start_y <= 7'd52; end
+                    5'd16: begin active_label <= L_LAST;   active_stat_color <= WHITE;   active_start_x <= 8'd116; active_start_y <= 7'd63; end
+                    5'd17: begin active_label <= bot_trade_word; active_stat_color <= bot_trade_color; active_start_x <= 8'd116; active_start_y <= 7'd70; end
+                    5'd18: begin active_label <= L_DOTS;   active_stat_color <= WHITE;   active_start_x <= 8'd116; active_start_y <= 7'd84; end
+                    5'd19: begin active_label <= L_BUY;    active_stat_color <= MAGENTA; active_start_x <= 8'd116; active_start_y <= 7'd91; end
+                    5'd20: begin active_label <= L_SELL;   active_stat_color <= WHITE;   active_start_x <= 8'd116; active_start_y <= 7'd98; end
+                    5'd21: begin active_label <= bot_crown ? L_CROWN : L_BLANK; active_stat_color <= YELLOW; active_start_x <= 8'd146; active_start_y <= 7'd19; end
+
+                    // ---- Stock price (top of the graph box) ----
+                    5'd22: begin active_label <= L_PRICE;  active_stat_color <= WHITE;   active_start_x <= 8'd56;  active_start_y <= 7'd17; end
+                    default: begin
+                        active_label <= L_NUM;
                         active_stat_value <= current_price;
-                        if (price_up) active_stat_color <= 3'b010;
-                        else active_stat_color <= 3'b100;
-                        active_start_x <= 8'd60; active_start_y <= 7'd17;
+                        if (price_up) active_stat_color <= GREEN;
+                        else active_stat_color <= RED;
+                        active_start_x <= 8'd86;
+                        active_start_y <= 7'd17;
                     end
-                    3'd4: begin active_stat_value <= player_cash;   active_stat_color <= 3'b011; active_start_x <= 8'd5;   active_start_y <= 7'd20; end
-                    default: begin active_stat_value <= player_cash; active_stat_color <= 3'b011; active_start_x <= 8'd5;  active_start_y <= 7'd20; end
                 endcase
             end
 
-            if (stat_timer == 16'd10) trigger_text <= 1'b1;
+            if (stat_timer == 12'd10) trigger_text <= 1'b1;
             else trigger_text <= 1'b0;
         end
     end
@@ -138,7 +222,7 @@ module stock_market_top (
         .resetn(resetn),
         .enable(!clearing_graph),
         .current_day(current_day),
-        .current_price(current_price[7:0]), 
+        .current_price(current_price[7:0]),
         .player_shares(player_shares),
         .bot_shares(bot_shares),
         .vga_x(graph_x),
@@ -150,10 +234,11 @@ module stock_market_top (
     vga_text_plotter text_engine (
         .clk(CLOCK_50),
         .resetn(resetn),
-        .display_value(active_stat_value), 
-        .start_x(active_start_x),    
+        .display_value(active_stat_value),
+        .label_id(active_label),
+        .start_x(active_start_x),
         .start_y(active_start_y),
-        .trigger_draw(trigger_text), 
+        .trigger_draw(trigger_text),
         .text_fg(active_stat_color),
         .text_x(text_x),
         .text_y(text_y),
@@ -170,26 +255,10 @@ module stock_market_top (
         .vga_x(arbiter_vga_x), .vga_y(arbiter_vga_y), .vga_color(arbiter_vga_color), .vga_plot(arbiter_vga_plot)
     );
 
-    wire [7:0] win_x;
-    wire [6:0] win_y;
-    wire [2:0] win_color;
-    wire win_plot;
-
-    vga_winner_screen win_engine (
-        .clk(CLOCK_50),
-        .resetn(resetn),
-        .game_over(game_over),
-        .winner(winner),
-        .vga_x(win_x),
-        .vga_y(win_y),
-        .vga_color(win_color),
-        .plot_req(win_plot)
-    );
-
-    wire [7:0] final_vga_x     = clearing_graph ? clear_x : (win_plot ? win_x     : arbiter_vga_x);
-    wire [6:0] final_vga_y     = clearing_graph ? clear_y : (win_plot ? win_y     : arbiter_vga_y);
-    wire [2:0] final_vga_color = clearing_graph ? 3'b000  : (win_plot ? win_color : arbiter_vga_color); 
-    wire       final_vga_plot  = clearing_graph ? 1'b1    : (win_plot ? win_plot  : arbiter_vga_plot);
+    wire [7:0] final_vga_x     = clearing_graph ? clear_x : arbiter_vga_x;
+    wire [6:0] final_vga_y     = clearing_graph ? clear_y : arbiter_vga_y;
+    wire [2:0] final_vga_color = clearing_graph ? 3'b000  : arbiter_vga_color;
+    wire       final_vga_plot  = clearing_graph ? 1'b1    : arbiter_vga_plot;
 
     vga_adapter VGA (
         .resetn(resetn),
@@ -204,6 +273,6 @@ module stock_market_top (
     );
     defparam VGA.RESOLUTION = "160x120";
     defparam VGA.COLOR_DEPTH = 3;
-    defparam VGA.BACKGROUND_IMAGE = "ui_layout.mif"; 
+    defparam VGA.BACKGROUND_IMAGE = "ui_layout.mif";
 
 endmodule
