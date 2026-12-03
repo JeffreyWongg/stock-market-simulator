@@ -6,6 +6,7 @@ module vga_text_plotter (
     input [7:0] start_x,        
     input [6:0] start_y,
     input trigger_draw,         
+    input [2:0] text_fg,        // color of the lit pixels
 
     output reg [7:0] text_x,
     output reg [6:0] text_y,
@@ -22,6 +23,8 @@ module vga_text_plotter (
     localparam S_FETCH     = 3'd2; 
     localparam S_DRAW_ROW  = 3'd3; 
     localparam S_NEXT_CHAR = 3'd4; 
+    localparam S_BCD       = 3'd5;
+    localparam S_START     = 3'd6;
 
     reg [2:0] state;
 
@@ -31,6 +34,20 @@ module vga_text_plotter (
     reg [2:0] col_count;     // 0 to 7 (which pixel in the row)
     reg [7:0] pixel_data;    // The byte fetched from ROM
     reg [3:0] target_num;    // The actual 0-9 value we are currently drawing
+    reg [16:0] remaining;    // Value left over while converting to decimal digits
+    reg [2:0] bcd_idx;       // Which digit is being converted (4 = ten-thousands)
+    reg [3:0] count;         // How many times the place value fit into remaining
+    reg [16:0] place_value;  // 10000, 1000, 100, 10 or 1
+
+    always @(*) begin
+        case (bcd_idx)
+            3'd4: place_value = 17'd10000;
+            3'd3: place_value = 17'd1000;
+            3'd2: place_value = 17'd100;
+            3'd1: place_value = 17'd10;
+            default: place_value = 17'd1;
+        endcase
+    end
 
     always @(posedge clk) begin
         if (!resetn) begin
@@ -50,6 +67,32 @@ module vga_text_plotter (
                 end
 
                 S_CONVERT: begin
+                    remaining <= display_value;
+                    bcd_idx <= 3'd4;
+                    count <= 4'd0;
+                    state <= S_BCD;
+                end
+
+                // Repeated subtraction: count how many times each place value fits
+                S_BCD: begin
+                    if (remaining >= place_value) begin
+                        remaining <= remaining - place_value;
+                        count <= count + 1'b1;
+                    end else begin
+                        case (bcd_idx)
+                            3'd4: bcd_digits[19:16] <= count;
+                            3'd3: bcd_digits[15:12] <= count;
+                            3'd2: bcd_digits[11:8]  <= count;
+                            3'd1: bcd_digits[7:4]   <= count;
+                            default: bcd_digits[3:0] <= count;
+                        endcase
+                        count <= 4'd0;
+                        if (bcd_idx == 3'd0) state <= S_START;
+                        else bcd_idx <= bcd_idx - 1'b1;
+                    end
+                end
+
+                S_START: begin
                     current_digit <= 3'd4;
                     row_count <= 3'd0;
                     state <= S_FETCH;
@@ -72,13 +115,15 @@ module vga_text_plotter (
                 end
 
                 S_DRAW_ROW: begin
-                    text_x <= start_x + {current_digit * 8} + col_count; 
+                    text_x <= start_x + {3'd4 - current_digit, 3'b000} + col_count;
                     text_y <= start_y + row_count;
 
-                    if (pixel_data[7 - col_count] == 1'b1) begin
-                        text_color <= 3'b111; // White text
-                        text_plot_req <= 1'b1;
-                    end
+                    // Plot every pixel: text_fg for font bit 1, black for 0 (erases old digits)
+                    if (pixel_data[7 - col_count] == 1'b1)
+                        text_color <= text_fg;
+                    else
+                        text_color <= 3'b000;
+                    text_plot_req <= 1'b1;
 
                     if (col_count == 3'd7) begin
                         if (row_count == 3'd7) begin

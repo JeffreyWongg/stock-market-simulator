@@ -37,16 +37,16 @@ module vga_display_controller (
 
             case (current_state)
                 STATE_PLAYING: begin
-                    if (text_plot_request) begin
-                        vga_x <= text_x;
-                        vga_y <= text_y;
-                        vga_color <= text_color;
-                        vga_plot <= 1'b1;
-                    end 
-                    else if (graph_plot_request) begin
+                    if (graph_plot_request) begin
                         vga_x <= graph_x;
                         vga_y <= graph_y;
                         vga_color <= graph_color;
+                        vga_plot <= 1'b1;
+                    end 
+                    else if (text_plot_request) begin
+                        vga_x <= text_x;
+                        vga_y <= text_y;
+                        vga_color <= text_color;
                         vga_plot <= 1'b1;
                     end 
                     else begin

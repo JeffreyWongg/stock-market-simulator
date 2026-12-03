@@ -9,7 +9,9 @@ module gameboard(
     output [16:0] playerShares_out,
     output [16:0] botCash_out,
     output [16:0] botShares_out,
-    output reg [5:0] current_day_out
+    output reg [5:0] current_day_out,
+    output game_over_out,
+    output [1:0] winner_out
 );
 
     wire resetn = KEY[0];
@@ -31,11 +33,11 @@ module gameboard(
     end
 
     // Loads 64 days of stock prices directly from stock_data.mif
-    (* ram_init_file = "stock_data.mif" *) reg [16:0] stock_rom [0:63];
+    (* ram_init_file = "stock_data.mif" *) reg [7:0] stock_rom [0:63];
     reg [16:0] price;
 
     always @(posedge CLOCK_50) begin
-        price <= stock_rom[current_day_out];
+        price <= {9'd0, stock_rom[current_day_out]};
     end
     assign price_out = price;
 
@@ -64,6 +66,8 @@ module gameboard(
 
     wire game_over;
     wire [1:0] winner;
+    assign game_over_out = game_over;
+    assign winner_out = winner;
 
     game core_game (
         .clock(CLOCK_50), .resetn(resetn), .end_game(current_day_out == 6'd63),

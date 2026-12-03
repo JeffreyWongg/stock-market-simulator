@@ -35,30 +35,60 @@ module stock_market_top (
     reg [7:0] clear_x;
     reg [6:0] clear_y;
     reg clearing_graph;
+    reg clear_phase;   // 0 = wipe the graph box, 1 = wipe the header progress bar
 
     always @(posedge CLOCK_50) begin
         if (!resetn) begin
-            clear_x <= 8'd20; 
-            clear_y <= 7'd15; 
+            clear_x <= 8'd48;
+            clear_y <= 7'd17;
+            clear_phase <= 1'b0;
             clearing_graph <= 1'b1;
         end else if (clearing_graph) begin
-            if (clear_x < 8'd155) begin
-                clear_x <= clear_x + 1'b1;
-            end else begin
-                clear_x <= 8'd20; 
-                if (clear_y < 7'd115) begin
+            if (clear_phase == 1'b0) begin
+                if (clear_x < 8'd111) begin
+                    clear_x <= clear_x + 1'b1;
+                end else if (clear_y < 7'd115) begin
+                    clear_x <= 8'd48;
                     clear_y <= clear_y + 1'b1;
                 end else begin
-                    clearing_graph <= 1'b0; 
+                    clear_phase <= 1'b1;
+                    clear_x <= 8'd48;
+                    clear_y <= 7'd5;
+                end
+            end else begin
+                if (clear_x < 8'd111) begin
+                    clear_x <= clear_x + 1'b1;
+                end else if (clear_y < 7'd10) begin
+                    clear_x <= 8'd48;
+                    clear_y <= clear_y + 1'b1;
+                end else begin
+                    clearing_graph <= 1'b0;
                 end
             end
         end
     end
 
+    // Remember yesterday's price so the price text can be green (up) or red (down)
+    reg [5:0] seen_day;
+    reg [16:0] prev_price_top;
+
+    always @(posedge CLOCK_50) begin
+        if (!resetn) begin
+            seen_day <= 6'd0;
+            prev_price_top <= 17'd0;
+        end else if (current_day != seen_day) begin
+            seen_day <= current_day;
+            prev_price_top <= current_price;
+        end
+    end
+
+    wire price_up = (current_price >= prev_price_top);
+
     reg [15:0] stat_timer;
     reg [2:0] stat_index;
     reg trigger_text;
     reg [16:0] active_stat_value;
+    reg [2:0] active_stat_color;
     reg [7:0] active_start_x;
     reg [6:0] active_start_y;
 
@@ -68,6 +98,7 @@ module stock_market_top (
             stat_index <= 3'd0;
             trigger_text <= 1'b0;
             active_stat_value <= 17'd10000;
+            active_stat_color <= 3'b011;
             active_start_x <= 8'd5;
             active_start_y <= 7'd20;
         end else if (!clearing_graph) begin 
@@ -78,12 +109,17 @@ module stock_market_top (
                 else stat_index <= stat_index + 1'b1;
 
                 case (stat_index)
-                    3'd0: begin active_stat_value <= player_shares; active_start_x <= 8'd5; active_start_y <= 7'd35; end
-                    3'd1: begin active_stat_value <= bot_cash; active_start_x <= 8'd110; active_start_y <= 7'd20; end
-                    3'd2: begin active_stat_value <= bot_shares; active_start_x <= 8'd110; active_start_y <= 7'd35; end
-                    3'd3: begin active_stat_value <= current_price; active_start_x <= 8'd60; active_start_y <= 7'd105; end
-                    3'd4: begin active_stat_value <= player_cash; active_start_x <= 8'd5; active_start_y <= 7'd20; end
-                    default: begin active_stat_value <= player_cash; active_start_x <= 8'd5; active_start_y <= 7'd20; end
+                    3'd0: begin active_stat_value <= player_shares; active_stat_color <= 3'b011; active_start_x <= 8'd5;   active_start_y <= 7'd35; end
+                    3'd1: begin active_stat_value <= bot_cash;      active_stat_color <= 3'b101; active_start_x <= 8'd116; active_start_y <= 7'd20; end
+                    3'd2: begin active_stat_value <= bot_shares;    active_stat_color <= 3'b101; active_start_x <= 8'd116; active_start_y <= 7'd35; end
+                    3'd3: begin
+                        active_stat_value <= current_price;
+                        if (price_up) active_stat_color <= 3'b010;
+                        else active_stat_color <= 3'b100;
+                        active_start_x <= 8'd60; active_start_y <= 7'd17;
+                    end
+                    3'd4: begin active_stat_value <= player_cash;   active_stat_color <= 3'b011; active_start_x <= 8'd5;   active_start_y <= 7'd20; end
+                    default: begin active_stat_value <= player_cash; active_stat_color <= 3'b011; active_start_x <= 8'd5;  active_start_y <= 7'd20; end
                 endcase
             end
 
@@ -100,8 +136,11 @@ module stock_market_top (
     vga_live_graph graph_engine (
         .clk(CLOCK_50),
         .resetn(resetn),
+        .enable(!clearing_graph),
         .current_day(current_day),
         .current_price(current_price[7:0]), 
+        .player_shares(player_shares),
+        .bot_shares(bot_shares),
         .vga_x(graph_x),
         .vga_y(graph_y),
         .vga_color(graph_color),
@@ -115,6 +154,7 @@ module stock_market_top (
         .start_x(active_start_x),    
         .start_y(active_start_y),
         .trigger_draw(trigger_text), 
+        .text_fg(active_stat_color),
         .text_x(text_x),
         .text_y(text_y),
         .text_color(text_color),
@@ -163,6 +203,7 @@ module stock_market_top (
         .VGA_SYNC_N(VGA_SYNC_N), .VGA_CLK(VGA_CLK)
     );
     defparam VGA.RESOLUTION = "160x120";
+    defparam VGA.COLOR_DEPTH = 3;
     defparam VGA.BACKGROUND_IMAGE = "ui_layout.mif"; 
 
 endmodule
