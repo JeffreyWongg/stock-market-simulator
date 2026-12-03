@@ -1,3 +1,5 @@
+// DEV
+
 //the bot buys when a falling trend starts rising and sells when a rising trend starts falling
 module tradingbot(clock,resetn,stop,price,cash,shares,buy,sell);
 input clock,resetn,stop;

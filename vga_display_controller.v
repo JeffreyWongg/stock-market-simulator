@@ -1,3 +1,5 @@
+// JEFFREY
+
 module vga_display_controller (
     input clk,
     input resetn,

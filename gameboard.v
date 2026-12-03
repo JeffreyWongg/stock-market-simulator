@@ -1,9 +1,14 @@
+// DEV
+
 module gameboard(
     input CLOCK_50,
-    input [9:0] SW,
-    input [3:0] KEY,
+    input resetn,                   // KEY0 or Esc (active low)
+    input [3:0] KEY,                // KEY1 = buy, KEY2 = sell
+    input kb_buy,                   // keyboard buy and sell pulses
+    input kb_sell,
+    input [9:0] trade_quantity,     // shares per buy or sell
     output reg [9:0] LEDR,
-    
+
     output [16:0] price_out,
     output [16:0] playerCash_out,
     output [16:0] playerShares_out,
@@ -14,9 +19,7 @@ module gameboard(
     output [1:0] winner_out
 );
 
-    wire resetn = KEY[0];
-    wire [9:0] trade_quantity = SW[9:0];
-    
+    // ================= Game clock and prices =================
     // 5-Second Clock Divider (250,000,000 ticks at 50MHz)
     reg [27:0] delay_counter;
     always @(posedge CLOCK_50) begin
@@ -25,7 +28,7 @@ module gameboard(
             current_day_out <= 0;
         end else if (delay_counter >= 28'd250_000_000) begin
             delay_counter <= 0;
-            if (current_day_out < 6'd63) 
+            if (current_day_out < 6'd63)
                 current_day_out <= current_day_out + 1'b1;
         end else begin
             delay_counter <= delay_counter + 1'b1;
@@ -41,19 +44,19 @@ module gameboard(
     end
     assign price_out = price;
 
-    // Button Edge Detection (KEY1 = Buy, KEY2 = Sell)
+    // Button Edge Detection (KEY1 or Enter = Buy, KEY2 or Backspace = Sell)
     reg buy_btn, sell_btn, old_buy, old_sell;
     reg buy_trigger, sell_trigger;
-    
+
     always @(posedge CLOCK_50) begin
         if (!resetn) begin
             buy_btn <= 0; old_buy <= 0; buy_trigger <= 0;
             sell_btn <= 0; old_sell <= 0; sell_trigger <= 0;
         end else begin
-            buy_btn <= ~KEY[1]; old_buy <= buy_btn;
+            buy_btn <= ~KEY[1] | kb_buy; old_buy <= buy_btn;
             buy_trigger <= (buy_btn && !old_buy);
-            
-            sell_btn <= ~KEY[2]; old_sell <= sell_btn;
+
+            sell_btn <= ~KEY[2] | kb_sell; old_sell <= sell_btn;
             sell_trigger <= (sell_btn && !old_sell);
         end
     end
@@ -80,12 +83,12 @@ module gameboard(
 
     always @(*) begin
         LEDR = 10'd0;
-        if(game_over) LEDR[0] = 1'b1; 
-        if(winner==1) LEDR[1] = 1'b1; 
-        else if(winner==2) LEDR[2] = 1'b1; 
-        else if(winner==3) LEDR[3] = 1'b1; 
-        
-        LEDR[6:4] = playerShares[2:0]; 
-        LEDR[9:7] = botShares[2:0]; 
+        if(game_over) LEDR[0] = 1'b1;
+        if(winner==1) LEDR[1] = 1'b1;
+        else if(winner==2) LEDR[2] = 1'b1;
+        else if(winner==3) LEDR[3] = 1'b1;
+
+        LEDR[6:4] = playerShares[2:0];
+        LEDR[9:7] = botShares[2:0];
     end
 endmodule

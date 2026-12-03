@@ -1,3 +1,5 @@
+// DEV
+
 //purpose of this code is to test the trading module (testing wrapper)
 module tradingtester(clock, resetn, buy, sell, price, cash, shares);
 input clock, resetn, buy, sell;

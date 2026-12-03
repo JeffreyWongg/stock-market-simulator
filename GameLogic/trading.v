@@ -1,3 +1,5 @@
+// DEV
+
 //the purpose of this code is handle the buying and selling of stocks
 module trading(clock, resetn, buy, sell, price, quantity, cash, shares);
     input clock, resetn, buy, sell;

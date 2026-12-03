@@ -1,13 +1,23 @@
+// JEFFREY
+
+// Draws all the text on the screen. A scheduler picks one item at a time (a word or a number),
+// then the drawing FSM below turns it into pixels using the font.
 module vga_text_plotter (
     input clk,
     input resetn,
+    input clearing,             // high while the graph module is wiping the screen after reset
 
-    input [16:0] display_value,
-    input [3:0] label_id,       // 0 = draw display_value as a 5 digit number, otherwise draw a word
-    input [7:0] start_x,
-    input [6:0] start_y,
-    input trigger_draw,
-    input [2:0] text_fg,        // color of the lit pixels
+    input [16:0] player_cash,
+    input [16:0] player_shares,
+    input [16:0] bot_cash,
+    input [16:0] bot_shares,
+    input [16:0] current_price,
+    input [9:0] trade_qty,
+    input price_up,
+    input [1:0] last_player_trade,   // 0 = none, 1 = bought, 2 = sold
+    input [1:0] last_bot_trade,
+    input game_over,
+    input [1:0] winner,              // 1 = player, 2 = bot, 3 = tie
 
     output reg [7:0] text_x,
     output reg [6:0] text_y,
@@ -16,6 +26,122 @@ module vga_text_plotter (
     output reg draw_done
 );
 
+    // ================= Scheduler =================
+    // What to draw next. label_id 0 = draw display_value as a 5 digit number, otherwise draw a word.
+    reg [16:0] display_value;
+    reg [3:0] label_id;
+    reg [7:0] start_x;
+    reg [6:0] start_y;
+    reg trigger_draw;
+    reg [2:0] text_fg;           // color of the lit pixels
+
+    // Word ids (the words themselves are listed further down)
+    localparam [3:0] L_NUM    = 4'd0;
+    localparam [3:0] L_PLAYER = 4'd1;
+    localparam [3:0] L_BOT    = 4'd2;
+    localparam [3:0] L_CASH   = 4'd3;
+    localparam [3:0] L_SHARES = 4'd4;
+    localparam [3:0] L_PRICE  = 4'd5;
+    localparam [3:0] L_LAST   = 4'd6;
+    localparam [3:0] L_BOUGHT = 4'd7;
+    localparam [3:0] L_SOLD   = 4'd8;
+    localparam [3:0] L_NONE   = 4'd9;
+    localparam [3:0] L_DOTS   = 4'd10;
+    localparam [3:0] L_BUY    = 4'd11;
+    localparam [3:0] L_SELL   = 4'd12;
+    localparam [3:0] L_CROWN  = 4'd13;
+    localparam [3:0] L_BLANK  = 4'd14;
+    localparam [3:0] L_COUNT  = 4'd15;
+
+    // Colors (R G B)
+    localparam [2:0] WHITE   = 3'b111;
+    localparam [2:0] CYAN    = 3'b011;
+    localparam [2:0] YELLOW  = 3'b110;
+    localparam [2:0] MAGENTA = 3'b101;
+    localparam [2:0] GREEN   = 3'b010;
+    localparam [2:0] RED     = 3'b100;
+
+    // Text for the "last trade" lines: same colors as the dots on the graph
+    wire [3:0] player_trade_word = (last_player_trade == 2'd1) ? L_BOUGHT : ((last_player_trade == 2'd2) ? L_SOLD : L_NONE);
+    wire [2:0] player_trade_color = (last_player_trade == 2'd1) ? CYAN : ((last_player_trade == 2'd2) ? YELLOW : WHITE);
+    wire [3:0] bot_trade_word = (last_bot_trade == 2'd1) ? L_BOUGHT : ((last_bot_trade == 2'd2) ? L_SOLD : L_NONE);
+    wire [2:0] bot_trade_color = (last_bot_trade == 2'd1) ? MAGENTA : WHITE;
+
+    // Crown shows on the winner's side (both sides on a tie)
+    wire player_crown = game_over && (winner == 2'd1 || winner == 2'd3);
+    wire bot_crown    = game_over && (winner == 2'd2 || winner == 2'd3);
+
+    // Every 4096 clocks one item is drawn, cycling through all 26
+    reg [11:0] stat_timer;
+    reg [4:0] stat_index;
+
+    always @(posedge clk) begin
+        if (!resetn) begin
+            stat_timer <= 12'd0;
+            stat_index <= 5'd0;
+            trigger_draw <= 1'b0;
+            display_value <= 17'd0;
+            label_id <= L_BLANK;
+            text_fg <= WHITE;
+            start_x <= 8'd4;
+            start_y <= 7'd19;
+        end else if (!clearing) begin
+            stat_timer <= stat_timer + 1'b1;
+
+            if (stat_timer == 12'd0) begin
+                if (stat_index == 5'd25) stat_index <= 5'd0;
+                else stat_index <= stat_index + 1'b1;
+
+                case (stat_index)
+                    // ---- Player side (left) ----
+                    5'd0:  begin label_id <= L_PLAYER; text_fg <= CYAN;   start_x <= 8'd4;   start_y <= 7'd19; end
+                    5'd1:  begin label_id <= L_CASH;   text_fg <= WHITE;  start_x <= 8'd4;   start_y <= 7'd28; end
+                    5'd2:  begin label_id <= L_NUM; display_value <= player_cash;   text_fg <= CYAN; start_x <= 8'd4; start_y <= 7'd35; end
+                    5'd3:  begin label_id <= L_SHARES; text_fg <= WHITE;  start_x <= 8'd4;   start_y <= 7'd45; end
+                    5'd4:  begin label_id <= L_NUM; display_value <= player_shares; text_fg <= CYAN; start_x <= 8'd4; start_y <= 7'd52; end
+                    5'd5:  begin label_id <= L_LAST;   text_fg <= WHITE;  start_x <= 8'd4;   start_y <= 7'd63; end
+                    5'd6:  begin label_id <= player_trade_word; text_fg <= player_trade_color; start_x <= 8'd4; start_y <= 7'd70; end
+                    5'd7:  begin label_id <= L_DOTS;   text_fg <= WHITE;  start_x <= 8'd4;   start_y <= 7'd84; end
+                    5'd8:  begin label_id <= L_BUY;    text_fg <= CYAN;   start_x <= 8'd4;   start_y <= 7'd91; end
+                    5'd9:  begin label_id <= L_SELL;   text_fg <= YELLOW; start_x <= 8'd4;   start_y <= 7'd98; end
+                    5'd10: begin label_id <= player_crown ? L_CROWN : L_BLANK; text_fg <= YELLOW; start_x <= 8'd34; start_y <= 7'd19; end
+
+                    // ---- Bot side (right) ----
+                    5'd11: begin label_id <= L_BOT;    text_fg <= MAGENTA; start_x <= 8'd116; start_y <= 7'd19; end
+                    5'd12: begin label_id <= L_CASH;   text_fg <= WHITE;   start_x <= 8'd116; start_y <= 7'd28; end
+                    5'd13: begin label_id <= L_NUM; display_value <= bot_cash;   text_fg <= MAGENTA; start_x <= 8'd116; start_y <= 7'd35; end
+                    5'd14: begin label_id <= L_SHARES; text_fg <= WHITE;   start_x <= 8'd116; start_y <= 7'd45; end
+                    5'd15: begin label_id <= L_NUM; display_value <= bot_shares; text_fg <= MAGENTA; start_x <= 8'd116; start_y <= 7'd52; end
+                    5'd16: begin label_id <= L_LAST;   text_fg <= WHITE;   start_x <= 8'd116; start_y <= 7'd63; end
+                    5'd17: begin label_id <= bot_trade_word; text_fg <= bot_trade_color; start_x <= 8'd116; start_y <= 7'd70; end
+                    5'd18: begin label_id <= L_DOTS;   text_fg <= WHITE;   start_x <= 8'd116; start_y <= 7'd84; end
+                    5'd19: begin label_id <= L_BUY;    text_fg <= MAGENTA; start_x <= 8'd116; start_y <= 7'd91; end
+                    5'd20: begin label_id <= L_SELL;   text_fg <= WHITE;   start_x <= 8'd116; start_y <= 7'd98; end
+                    5'd21: begin label_id <= bot_crown ? L_CROWN : L_BLANK; text_fg <= YELLOW; start_x <= 8'd146; start_y <= 7'd19; end
+
+                    // ---- Stock price (top of the graph box) ----
+                    5'd22: begin label_id <= L_PRICE;  text_fg <= WHITE;   start_x <= 8'd56;  start_y <= 7'd17; end
+                    5'd23: begin
+                        label_id <= L_NUM;
+                        display_value <= current_price;
+                        if (price_up) text_fg <= GREEN;
+                        else text_fg <= RED;
+                        start_x <= 8'd86;
+                        start_y <= 7'd17;
+                    end
+
+                    // ---- Number of shares per buy or sell (bottom of the player side) ----
+                    5'd24: begin label_id <= L_COUNT; text_fg <= WHITE; start_x <= 8'd4; start_y <= 7'd106; end
+                    default: begin label_id <= L_NUM; display_value <= {7'd0, trade_qty}; text_fg <= CYAN; start_x <= 8'd4; start_y <= 7'd113; end
+                endcase
+            end
+
+            if (stat_timer == 12'd10) trigger_draw <= 1'b1;
+            else trigger_draw <= 1'b0;
+        end
+    end
+
+    // ================= Drawing =================
     // Font memory: 32 characters x 8 rows. Address = {character code, row}.
     reg [7:0] font_rom [255:0] /* synthesis ram_init_file = "font.mif" */;
 

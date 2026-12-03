@@ -1,7 +1,14 @@
+// JEFFREY
+
+// Draws everything on the graph side of the screen:
+//  - wipes the graph box and the header progress bar after every reset
+//  - one bar per day (green if the price rose, red if it fell)
+//  - the day progress bar in the header
+//  - a dot for every buy and sell
+// It also reports the price trend and each side's last trade for the text display.
 module vga_live_graph (
     input clk,
     input resetn,
-    input enable,                  // low while the top level is wiping the graph area
     input [5:0] current_day,
     input [7:0] current_price,
     input [16:0] player_shares,    // used to detect player buys and sells
@@ -9,18 +16,31 @@ module vga_live_graph (
     output reg [7:0] vga_x,
     output reg [6:0] vga_y,
     output reg [2:0] vga_color,
-    output reg vga_plot
+    output reg vga_plot,
+
+    output clearing,                    // high while the screen areas are being wiped after reset
+    output price_up,                    // today's price is at least yesterday's
+    output reg [1:0] last_player_trade, // 0 = none, 1 = bought, 2 = sold
+    output reg [1:0] last_bot_trade
 );
 
     // Colors (R G B): 3'b010 green, 3'b100 red, 3'b110 yellow, 3'b011 cyan, 3'b101 magenta, 3'b111 white
-    localparam S_IDLE  = 3'd0;
-    localparam S_WAIT  = 3'd1;
-    localparam S_START = 3'd2;
-    localparam S_DRAW  = 3'd3;
-    localparam S_HDR   = 3'd4;
+    localparam S_CLEAR_BOX = 3'd0;   // wipe the graph box
+    localparam S_CLEAR_HDR = 3'd1;   // wipe the header progress bar
+    localparam S_IDLE      = 3'd2;
+    localparam S_WAIT      = 3'd3;
+    localparam S_START     = 3'd4;
+    localparam S_DRAW      = 3'd5;
+    localparam S_HDR       = 3'd6;
 
     reg [2:0] state;
     reg [5:0] last_day;
+
+    assign clearing = (state == S_CLEAR_BOX) || (state == S_CLEAR_HDR);
+
+    // Eraser position
+    reg [7:0] clear_x;
+    reg [6:0] clear_y;
 
     // Bar for the current day (drawn from the price line down to the bottom of the graph box)
     reg [7:0] bar_x;
@@ -28,6 +48,8 @@ module vga_live_graph (
     reg [2:0] bar_color;
     reg [6:0] cur_top_y;
     reg [7:0] prev_price;
+
+    assign price_up = (bar_color == 3'b010);
 
     // Progress bar in the header cell above the graph (1 column per day, rows 5 to 10)
     reg [6:0] hdr_row;
@@ -48,7 +70,9 @@ module vga_live_graph (
 
     always @(posedge clk) begin
         if (!resetn) begin
-            state <= S_IDLE;
+            state <= S_CLEAR_BOX;
+            clear_x <= 8'd48;
+            clear_y <= 7'd17;
             vga_x <= 8'd0;
             vga_y <= 7'd0;
             vga_color <= 3'b000;
@@ -66,28 +90,64 @@ module vga_live_graph (
             pend_bot_sell <= 1'b0;
             prev_player_shares <= 17'd0;
             prev_bot_shares <= 17'd0;
+            last_player_trade <= 2'd0;
+            last_bot_trade <= 2'd0;
         end else begin
             vga_plot <= 1'b0;
 
             case (state)
+                // Paint black over the graph box (x 48 to 111, y 17 to 115)
+                S_CLEAR_BOX: begin
+                    vga_x <= clear_x;
+                    vga_y <= clear_y;
+                    vga_color <= 3'b000;
+                    vga_plot <= 1'b1;
+                    if (clear_x < 8'd111) begin
+                        clear_x <= clear_x + 1'b1;
+                    end else if (clear_y < 7'd115) begin
+                        clear_x <= 8'd48;
+                        clear_y <= clear_y + 1'b1;
+                    end else begin
+                        clear_x <= 8'd48;
+                        clear_y <= 7'd5;
+                        state <= S_CLEAR_HDR;
+                    end
+                end
+
+                // Paint black over the header progress bar (x 48 to 111, y 5 to 10)
+                S_CLEAR_HDR: begin
+                    vga_x <= clear_x;
+                    vga_y <= clear_y;
+                    vga_color <= 3'b000;
+                    vga_plot <= 1'b1;
+                    if (clear_x < 8'd111) begin
+                        clear_x <= clear_x + 1'b1;
+                    end else if (clear_y < 7'd10) begin
+                        clear_x <= 8'd48;
+                        clear_y <= clear_y + 1'b1;
+                    end else begin
+                        state <= S_IDLE;
+                    end
+                end
+
                 S_IDLE: begin
-                    if (enable && current_day != last_day) begin
+                    if (current_day != last_day) begin
                         last_day <= current_day;
                         state <= S_WAIT;
                     end
-                    else if (enable && pend_player_buy) begin
+                    else if (pend_player_buy) begin
                         vga_x <= bar_x; vga_y <= player_mark_y; vga_color <= 3'b011; vga_plot <= 1'b1;
                         pend_player_buy <= 1'b0;
                     end
-                    else if (enable && pend_player_sell) begin
+                    else if (pend_player_sell) begin
                         vga_x <= bar_x; vga_y <= player_mark_y; vga_color <= 3'b110; vga_plot <= 1'b1;
                         pend_player_sell <= 1'b0;
                     end
-                    else if (enable && pend_bot_buy) begin
+                    else if (pend_bot_buy) begin
                         vga_x <= bar_x; vga_y <= bot_mark_y; vga_color <= 3'b101; vga_plot <= 1'b1;
                         pend_bot_buy <= 1'b0;
                     end
-                    else if (enable && pend_bot_sell) begin
+                    else if (pend_bot_sell) begin
                         vga_x <= bar_x; vga_y <= bot_mark_y; vga_color <= 3'b111; vga_plot <= 1'b1;
                         pend_bot_sell <= 1'b0;
                     end
@@ -139,10 +199,22 @@ module vga_live_graph (
             // A change in share count means a trade really happened (rejected presses do nothing)
             prev_player_shares <= player_shares;
             prev_bot_shares <= bot_shares;
-            if (player_shares > prev_player_shares) pend_player_buy <= 1'b1;
-            if (player_shares < prev_player_shares) pend_player_sell <= 1'b1;
-            if (bot_shares > prev_bot_shares) pend_bot_buy <= 1'b1;
-            if (bot_shares < prev_bot_shares) pend_bot_sell <= 1'b1;
+            if (player_shares > prev_player_shares) begin
+                pend_player_buy <= 1'b1;
+                last_player_trade <= 2'd1;
+            end
+            if (player_shares < prev_player_shares) begin
+                pend_player_sell <= 1'b1;
+                last_player_trade <= 2'd2;
+            end
+            if (bot_shares > prev_bot_shares) begin
+                pend_bot_buy <= 1'b1;
+                last_bot_trade <= 2'd1;
+            end
+            if (bot_shares < prev_bot_shares) begin
+                pend_bot_sell <= 1'b1;
+                last_bot_trade <= 2'd2;
+            end
         end
     end
 endmodule
