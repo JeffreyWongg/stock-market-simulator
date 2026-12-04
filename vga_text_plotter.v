@@ -33,6 +33,7 @@ module vga_text_plotter (
     reg [2:0] text_fg;
 
 
+    // ids for each word we can draw
     localparam [3:0] L_NUM    = 4'd0;
     localparam [3:0] L_PLAYER = 4'd1;
     localparam [3:0] L_BOT    = 4'd2;
@@ -51,6 +52,7 @@ module vga_text_plotter (
     localparam [3:0] L_COUNT  = 4'd15;
 
 
+    // colours (r g b)
     localparam [2:0] WHITE   = 3'b111;
     localparam [2:0] CYAN    = 3'b011;
     localparam [2:0] YELLOW  = 3'b110;
@@ -58,13 +60,60 @@ module vga_text_plotter (
     localparam [2:0] GREEN   = 3'b010;
     localparam [2:0] RED     = 3'b100;
 
+    // picks the word and colour for the player's last trade. cyan is buy, yellow is sell
+    reg [3:0] player_trade_word;
+    reg [2:0] player_trade_color;
 
-    wire [3:0] player_trade_word = (last_player_trade == 2'd1) ? L_BOUGHT : ((last_player_trade == 2'd2) ? L_SOLD : L_NONE);
-    wire [2:0] player_trade_color = (last_player_trade == 2'd1) ? CYAN : ((last_player_trade == 2'd2) ? YELLOW : WHITE);
-    wire [3:0] bot_trade_word = (last_bot_trade == 2'd1) ? L_BOUGHT : ((last_bot_trade == 2'd2) ? L_SOLD : L_NONE);
-    wire [2:0] bot_trade_color = (last_bot_trade == 2'd1) ? MAGENTA : WHITE;
+    always @(*)
+    begin
+        if (last_player_trade == 2'd1)
+        begin
+            player_trade_word = L_BOUGHT;
+            player_trade_color = CYAN;
+        end
+
+        else if (last_player_trade == 2'd2)
+        begin
+            player_trade_word = L_SOLD;
+            player_trade_color = YELLOW;
+        end
+
+        else
+        begin
+            player_trade_word = L_NONE;
+            player_trade_color = WHITE;
+        end
+    end
+    
+
+    
+    // repeated for bot where magenta is buy and white is sell
+    reg [3:0] bot_trade_word;
+    reg [2:0] bot_trade_color;
+
+    always @(*)
+    begin
+        if (last_bot_trade == 2'd1)
+        begin
+            bot_trade_word = L_BOUGHT;
+            bot_trade_color = MAGENTA;
+        end
+
+        else if (last_bot_trade == 2'd2)
+        begin
+            bot_trade_word = L_SOLD;
+            bot_trade_color = WHITE;
+        end
+
+        else
+        begin
+            bot_trade_word = L_NONE;
+            bot_trade_color = WHITE;
+        end
+    end
 
 
+    // determines who to give crown (both get a crown if tie)
     wire player_crown = game_over && (winner == 2'd1 || winner == 2'd3);
     wire bot_crown    = game_over && (winner == 2'd2 || winner == 2'd3);
 
@@ -76,10 +125,11 @@ module vga_text_plotter (
 
     always @(posedge clk)
     begin
-        if (!resetn)
+        if (!resetn) // if reset is pressed
         begin
+            // resets the text on screen to default
             stat_timer <= 12'd0;
-            stat_index <= 5'd0;
+            stat_index <= 5'd0; // start from the first item
             trigger_draw <= 1'b0;
             display_value <= 17'd0;
             label_id <= L_BLANK;
@@ -88,35 +138,35 @@ module vga_text_plotter (
             start_y <= 7'd19;
         end
 
-        else if (!clearing)
+        else if (!clearing) // don't draw while the graph is wiping the screen
         begin
-            stat_timer <= stat_timer + 1'b1;
+            stat_timer <= stat_timer + 1'b1; // stat timer increase
 
-            if (stat_timer == 12'd0)
+            if (stat_timer == 12'd0) // reaches 0
             begin
 
-                if (stat_index == 5'd25)
+                if (stat_index == 5'd25) // if stat index is 25
                 begin
-                    stat_index <= 5'd0;
+                    stat_index <= 5'd0; // reset it
                 end
 
                 else
                 begin
-                    stat_index <= stat_index + 1'b1;
+                    stat_index <= stat_index + 1'b1; // keep iterating till 25
                 end
 
 
-                case (stat_index)
+                case (stat_index) // there are 26 possible stats!
 
-                    5'd0:
+                    5'd0: // player label
                     begin
-                        label_id <= L_PLAYER;
+                        label_id <= L_PLAYER; 
                         text_fg <= CYAN;
                         start_x <= 8'd4;
                         start_y <= 7'd19;
                     end
 
-                    5'd1:
+                    5'd1: // player's cash label
                     begin
                         label_id <= L_CASH;
                         text_fg <= WHITE;
@@ -124,7 +174,7 @@ module vga_text_plotter (
                         start_y <= 7'd28;
                     end
 
-                    5'd2:
+                    5'd2: // player's cash value
                     begin
                         label_id <= L_NUM;
                         display_value <= player_cash;
@@ -133,7 +183,7 @@ module vga_text_plotter (
                         start_y <= 7'd35;
                     end
 
-                    5'd3:
+                    5'd3: // player's share label
                     begin
                         label_id <= L_SHARES;
                         text_fg <= WHITE;
@@ -141,7 +191,7 @@ module vga_text_plotter (
                         start_y <= 7'd45;
                     end
 
-                    5'd4:
+                    5'd4: // player's share count
                     begin
                         label_id <= L_NUM;
                         display_value <= player_shares;
@@ -150,7 +200,7 @@ module vga_text_plotter (
                         start_y <= 7'd52;
                     end
 
-                    5'd5:
+                    5'd5: // player's last transaction label
                     begin
                         label_id <= L_LAST;
                         text_fg <= WHITE;
@@ -158,7 +208,7 @@ module vga_text_plotter (
                         start_y <= 7'd63;
                     end
 
-                    5'd6:
+                    5'd6: // player's last transaction
                     begin
                         label_id <= player_trade_word;
                         text_fg <= player_trade_color;
@@ -166,7 +216,7 @@ module vga_text_plotter (
                         start_y <= 7'd70;
                     end
 
-                    5'd7:
+                    5'd7: // player's dots label
                     begin
                         label_id <= L_DOTS;
                         text_fg <= WHITE;
@@ -174,7 +224,7 @@ module vga_text_plotter (
                         start_y <= 7'd84;
                     end
 
-                    5'd8:
+                    5'd8: // player's buy is cyan label
                     begin
                         label_id <= L_BUY;
                         text_fg <= CYAN;
@@ -182,7 +232,7 @@ module vga_text_plotter (
                         start_y <= 7'd91;
                     end
 
-                    5'd9:
+                    5'd9: // player's sell is yellow label
                     begin
                         label_id <= L_SELL;
                         text_fg <= YELLOW;
@@ -190,16 +240,24 @@ module vga_text_plotter (
                         start_y <= 7'd98;
                     end
 
-                    5'd10:
+                    5'd10: // player's crown
                     begin
-                        label_id <= player_crown ? L_CROWN : L_BLANK;
+                        if (player_crown)
+                        begin
+                            label_id <= L_CROWN;
+                        end
+
+                        else
+                        begin
+                            label_id <= L_BLANK;
+                        end
                         text_fg <= YELLOW;
                         start_x <= 8'd34;
                         start_y <= 7'd19;
                     end
 
 
-                    5'd11:
+                    5'd11: // bot's label
                     begin
                         label_id <= L_BOT;
                         text_fg <= MAGENTA;
@@ -207,7 +265,7 @@ module vga_text_plotter (
                         start_y <= 7'd19;
                     end
 
-                    5'd12:
+                    5'd12: // bot's cash label
                     begin
                         label_id <= L_CASH;
                         text_fg <= WHITE;
@@ -215,7 +273,7 @@ module vga_text_plotter (
                         start_y <= 7'd28;
                     end
 
-                    5'd13:
+                    5'd13: // bot's cash value
                     begin
                         label_id <= L_NUM;
                         display_value <= bot_cash;
@@ -224,7 +282,7 @@ module vga_text_plotter (
                         start_y <= 7'd35;
                     end
 
-                    5'd14:
+                    5'd14: // bot's shares label
                     begin
                         label_id <= L_SHARES;
                         text_fg <= WHITE;
@@ -232,7 +290,7 @@ module vga_text_plotter (
                         start_y <= 7'd45;
                     end
 
-                    5'd15:
+                    5'd15: // bot's shares amount 
                     begin
                         label_id <= L_NUM;
                         display_value <= bot_shares;
@@ -241,7 +299,7 @@ module vga_text_plotter (
                         start_y <= 7'd52;
                     end
 
-                    5'd16:
+                    5'd16: // bot's last transaction label
                     begin
                         label_id <= L_LAST;
                         text_fg <= WHITE;
@@ -249,7 +307,7 @@ module vga_text_plotter (
                         start_y <= 7'd63;
                     end
 
-                    5'd17:
+                    5'd17: // bot's last transaction
                     begin
                         label_id <= bot_trade_word;
                         text_fg <= bot_trade_color;
@@ -257,7 +315,7 @@ module vga_text_plotter (
                         start_y <= 7'd70;
                     end
 
-                    5'd18:
+                    5'd18: // bot's dots legend label
                     begin
                         label_id <= L_DOTS;
                         text_fg <= WHITE;
@@ -265,7 +323,7 @@ module vga_text_plotter (
                         start_y <= 7'd84;
                     end
 
-                    5'd19:
+                    5'd19: // bot's buy is magenta label
                     begin
                         label_id <= L_BUY;
                         text_fg <= MAGENTA;
@@ -273,7 +331,7 @@ module vga_text_plotter (
                         start_y <= 7'd91;
                     end
 
-                    5'd20:
+                    5'd20: // bot's sell is white label
                     begin
                         label_id <= L_SELL;
                         text_fg <= WHITE;
@@ -281,16 +339,24 @@ module vga_text_plotter (
                         start_y <= 7'd98;
                     end
 
-                    5'd21:
+                    5'd21: // bot's crown
                     begin
-                        label_id <= bot_crown ? L_CROWN : L_BLANK;
+                        if (bot_crown)
+                        begin
+                            label_id <= L_CROWN;
+                        end
+
+                        else
+                        begin
+                            label_id <= L_BLANK;
+                        end
                         text_fg <= YELLOW;
                         start_x <= 8'd146;
                         start_y <= 7'd19;
                     end
 
 
-                    5'd22:
+                    5'd22: // price of stock label
                     begin
                         label_id <= L_PRICE;
                         text_fg <= WHITE;
@@ -298,7 +364,7 @@ module vga_text_plotter (
                         start_y <= 7'd17;
                     end
 
-                    5'd23:
+                    5'd23: // price of stock value
                     begin
                         label_id <= L_NUM;
                         display_value <= current_price;
@@ -318,7 +384,7 @@ module vga_text_plotter (
                     end
 
 
-                    5'd24:
+                    5'd24: // player's trade quantity label
                     begin
                         label_id <= L_COUNT;
                         text_fg <= WHITE;
@@ -326,7 +392,7 @@ module vga_text_plotter (
                         start_y <= 7'd106;
                     end
 
-                    default:
+                    default: // player's trade quantity
                     begin
                         label_id <= L_NUM;
                         display_value <= {7'd0, trade_qty};
@@ -339,7 +405,7 @@ module vga_text_plotter (
             end
 
 
-            if (stat_timer == 12'd10)
+            if (stat_timer == 12'd10) // once stat timer reaches 10, draw!
             begin
                 trigger_draw <= 1'b1;
             end
@@ -355,7 +421,7 @@ module vga_text_plotter (
     // font.mif has 32 characters with 8 rows each
     reg [7:0] font_rom [255:0] /* synthesis ram_init_file = "font.mif" */;
 
-
+    // codes for the letters and figures we can type (0-9 are the digits)
     localparam [4:0] C_A = 5'd10;
     localparam [4:0] C_B = 5'd11;
     localparam [4:0] C_C = 5'd12;
@@ -373,10 +439,10 @@ module vga_text_plotter (
     localparam [4:0] C_T = 5'd24;
     localparam [4:0] C_U = 5'd25;
     localparam [4:0] C_Y = 5'd26;
-    localparam [4:0] C_SP = 5'd27;
+    localparam [4:0] C_SP = 5'd27; // blank/empty
     localparam [4:0] C_CROWN = 5'd28;
 
-
+    // states!
     localparam S_IDLE      = 3'd0;
     localparam S_CONVERT   = 3'd1;
     localparam S_FETCH     = 3'd2;
@@ -388,17 +454,19 @@ module vga_text_plotter (
     reg [2:0] state;
 
 
-    reg [19:0] bcd_digits;
-    reg [2:0] char_pos;
-    reg [2:0] row_count;
-    reg [2:0] col_count;
-    reg [7:0] pixel_data;
-    reg [16:0] remaining;
-    reg [2:0] bcd_idx;
-    reg [3:0] count;
-    reg [16:0] place_value;
+    // registers used while drawing
+    reg [19:0] bcd_digits; // 5 digits, 4 bits each
+    reg [2:0] char_pos; // which character we're on
+    reg [2:0] row_count; // which row of the character
+    reg [2:0] col_count; // which column of the row
+    reg [7:0] pixel_data; // one row of pixels from the font
+    reg [16:0] remaining; // what's left of the number to convert
+    reg [2:0] bcd_idx; // which digit we're working out
+    reg [3:0] count; // how many times we subtracted
+    reg [16:0] place_value; // 10000, 1000, 100, 10 or 1
 
 
+    // each word is 6 characters with 5 bits each
     reg [29:0] label_str;
 
     always @(*)
@@ -428,12 +496,12 @@ module vga_text_plotter (
 
     always @(*)
     begin
-        if (label_id == 4'd0)
+        if (label_id == 4'd0) // number
         begin
             last_pos = 3'd4;
         end
 
-        else if (label_id == 4'd13 || label_id == 4'd14)
+        else if (label_id == 4'd13 || label_id == 4'd14) // crown or blank
         begin
             last_pos = 3'd0;
         end
@@ -445,14 +513,16 @@ module vga_text_plotter (
     end
 
 
+    // the character that is currently being drawn
     reg [4:0] target_num;
 
     always @(*)
     begin
-        if (label_id == 4'd0)
+        if (label_id == 4'd0) // if it is a number get the bcd digit
         begin
             case (char_pos)
-                3'd0: target_num = {1'b0, bcd_digits[19:16]};
+                // concatenate the extra 0 at the beginning to fit the 5 digit requirement
+                3'd0: target_num = {1'b0, bcd_digits[19:16]}; 
                 3'd1: target_num = {1'b0, bcd_digits[15:12]};
                 3'd2: target_num = {1'b0, bcd_digits[11:8]};
                 3'd3: target_num = {1'b0, bcd_digits[7:4]};
@@ -463,6 +533,7 @@ module vga_text_plotter (
         else
         begin
             case (char_pos)
+                // piecing together the word
                 3'd0: target_num = label_str[29:25];
                 3'd1: target_num = label_str[24:20];
                 3'd2: target_num = label_str[19:15];
@@ -476,7 +547,7 @@ module vga_text_plotter (
 
     always @(*)
     begin
-        case (bcd_idx)
+        case (bcd_idx) // tracks the decimal being counted
             3'd4: place_value = 17'd10000;
             3'd3: place_value = 17'd1000;
             3'd2: place_value = 17'd100;
@@ -490,6 +561,7 @@ module vga_text_plotter (
     begin
         if (!resetn)
         begin
+            // if reset is pressed the state is idle
             state <= S_IDLE;
             text_plot_req <= 1'b0;
             draw_done <= 1'b0;
@@ -501,7 +573,7 @@ module vga_text_plotter (
 
             case (state)
 
-                S_IDLE:
+                S_IDLE: // goes to convert if drawing is needed
                 begin
                     draw_done <= 1'b0;
 
@@ -512,17 +584,18 @@ module vga_text_plotter (
                 end
 
 
-                S_CONVERT:
+                S_CONVERT: // decide if it is a number or a word
                 begin
-                    if (label_id == 4'd0)
+                    if (label_id == 4'd0) // it is a number
                     begin
+                        // set up the conversion starting at the ten thousands
                         remaining <= display_value;
                         bcd_idx <= 3'd4;
                         count <= 4'd0;
-                        state <= S_BCD;
+                        state <= S_BCD; // goes to BCD state
                     end
 
-                    else
+                    else // a word goes to start
                     begin
                         state <= S_START;
                     end
@@ -532,7 +605,7 @@ module vga_text_plotter (
                 // subtract each place value over and over to get the decimal digits
                 S_BCD:
                 begin
-                    if (remaining >= place_value)
+                    if (remaining >= place_value) // still fits, so subtract and count it
                     begin
                         remaining <= remaining - place_value;
                         count <= count + 1'b1;
@@ -540,6 +613,7 @@ module vga_text_plotter (
 
                     else
                     begin
+                        // doesn't fit anymore, so save the count as this digit
                         case (bcd_idx)
                             3'd4: bcd_digits[19:16] <= count;
                             3'd3: bcd_digits[15:12] <= count;
@@ -550,20 +624,20 @@ module vga_text_plotter (
 
                         count <= 4'd0;
 
-                        if (bcd_idx == 3'd0)
+                        if (bcd_idx == 3'd0) // that was the ones digit so we are done
                         begin
                             state <= S_START;
                         end
 
                         else
                         begin
-                            bcd_idx <= bcd_idx - 1'b1;
+                            bcd_idx <= bcd_idx - 1'b1; // move to the next smaller digit
                         end
                     end
                 end
 
 
-                S_START:
+                S_START: // start at the first character and top row
                 begin
                     char_pos <= 3'd0;
                     row_count <= 3'd0;
@@ -571,7 +645,7 @@ module vga_text_plotter (
                 end
 
 
-                S_FETCH:
+                S_FETCH: // grab one row of the character from the font
                 begin
                     pixel_data <= font_rom[{target_num, row_count}];
                     col_count <= 3'd0;
@@ -579,7 +653,7 @@ module vga_text_plotter (
                 end
 
 
-                S_DRAW_ROW:
+                S_DRAW_ROW: // draw that row one pixel per clock
                 begin
                     // characters are 4 pixels apart but each draws 8 wide, the next one covers the extra
                     text_x <= start_x + {char_pos, 2'b00} + col_count;
@@ -598,17 +672,17 @@ module vga_text_plotter (
 
                     text_plot_req <= 1'b1;
 
-                    if (col_count == 3'd7)
+                    if (col_count == 3'd7) // end of the row
                     begin
 
-                        if (row_count == 3'd4)
+                        if (row_count == 3'd4) // characters are 5 rows tall, so this one is done
                         begin
                             state <= S_NEXT_CHAR;
                         end
 
                         else
                         begin
-                            row_count <= row_count + 1'b1;
+                            row_count <= row_count + 1'b1; // otherwise go to the next row
                             state <= S_FETCH;
                         end
 
@@ -616,14 +690,14 @@ module vga_text_plotter (
 
                     else
                     begin
-                        col_count <= col_count + 1'b1;
+                        col_count <= col_count + 1'b1; // move right 1 pixel
                     end
                 end
 
 
-                S_NEXT_CHAR:
+                S_NEXT_CHAR: // move on to the next character
                 begin
-                    if (char_pos == last_pos)
+                    if (char_pos == last_pos) // that was the last one so go back to idle
                     begin
                         draw_done <= 1'b1;
                         state <= S_IDLE;
@@ -638,7 +712,7 @@ module vga_text_plotter (
                 end
 
 
-                default:
+                default: // safety net
                 begin
                     state <= S_IDLE;
                 end
