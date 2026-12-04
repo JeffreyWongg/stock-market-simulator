@@ -19,8 +19,6 @@ module gameboard(
     output [1:0] winner_out
 );
 
-    // ================= Game clock and prices =================
-    // 5-Second Clock Divider (250,000,000 ticks at 50MHz)
     reg [27:0] delay_counter;
     always @(posedge CLOCK_50) begin
         if (!resetn) begin
